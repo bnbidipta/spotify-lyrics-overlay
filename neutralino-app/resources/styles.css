@@ -1,7 +1,7 @@
 :root {
     --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     --font-size: 10px;
-    --active-scale: 1.2;
+    --active-scale: 1;
     --accent: 34, 229, 109; /* r, g, b: Spotify-style green; replaced by album colour when enabled */
 }
 
@@ -1295,22 +1295,6 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 6px;
-}
-
-.custom-client-input {
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 6px;
-    color: rgba(255, 255, 255, 0.9);
-    font-size: 11px;
-    padding: 6px 8px;
-    font-family: 'Consolas', monospace;
-    outline: none;
-    transition: border-color 0.2s;
-}
-
-.custom-client-input:focus {
-    border-color: rgba(29, 185, 84, 0.6);
 }
 
 .custom-client-hint {

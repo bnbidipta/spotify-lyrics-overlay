@@ -101,14 +101,13 @@ let currentConfig = {
     window_blur: 12,
     font_size: 10,
     font_family: "Inter",
-    line_scale: 1.2,
+    line_scale: 1.0,
     sync_offset: 0,
     theme: "dark",
     ambient_glow: true,
     provider_order: ["lrclib", "netease", "lyricsovh"],
     song_offsets: {},
     streamer_mode: false,
-    custom_client_id: "",
     lyric_style: "classic",
     album_colors: false,
     beat_glow: false,
@@ -214,6 +213,11 @@ async function loadConfig() {
             currentConfig = { ...currentConfig, ...JSON.parse(content.replace(/^\uFEFF/, '')) };
             delete currentConfig.telemetry;
             delete currentConfig.autostart;
+            delete currentConfig.custom_client_id;
+            if (!currentConfig.settings_rev) {
+                if (currentConfig.line_scale === 1.2) currentConfig.line_scale = 1.0; // old default -> new default
+                currentConfig.settings_rev = 2;
+            }
             isAlwaysOnTop = currentConfig.always_on_top;
         }
     } catch (e) {}
@@ -600,13 +604,9 @@ function applySettings() {
     if (sizeVal) sizeVal.innerText = `${currentConfig.font_size}px`;
 
     document.documentElement.style.setProperty('--active-scale', currentConfig.line_scale);
-    const r12 = document.getElementById('line-scale-12');
-    const r15 = document.getElementById('line-scale-15');
-    if (currentConfig.line_scale === 1.5) {
-        if (r15) r15.checked = true;
-    } else {
-        if (r12) r12.checked = true;
-    }
+    document.querySelectorAll('input[name="line-scale"]').forEach((radio) => {
+        radio.checked = parseFloat(radio.value) === currentConfig.line_scale;
+    });
 
     const offsetSlider = document.getElementById('sync-offset-slider');
     if (offsetSlider) offsetSlider.value = currentConfig.sync_offset;
@@ -634,11 +634,6 @@ function applySettings() {
         if (currentConfig.streamer_mode) {
             startObsServer();
         }
-    }
-
-    const customClientInput = document.getElementById('custom-client-id-input');
-    if (customClientInput) {
-        customClientInput.value = currentConfig.custom_client_id || '';
     }
 
     const disconnectBtn = document.getElementById('disconnect-account-btn');
@@ -736,28 +731,15 @@ if (sizeSlider) {
     sizeSlider.addEventListener('change', saveConfig);
 }
 
-const r12 = document.getElementById('line-scale-12');
-const r15 = document.getElementById('line-scale-15');
-if (r12) {
-    r12.addEventListener('mousedown', (e) => e.stopPropagation());
-    r12.addEventListener('change', async (e) => {
-        if (e.target.checked) {
-            currentConfig.line_scale = 1.2;
-            document.documentElement.style.setProperty('--active-scale', '1.2');
-            await saveConfig();
-        }
+document.querySelectorAll('input[name="line-scale"]').forEach((radio) => {
+    radio.addEventListener('mousedown', (e) => e.stopPropagation());
+    radio.addEventListener('change', async (e) => {
+        if (!e.target.checked) return;
+        currentConfig.line_scale = parseFloat(e.target.value);
+        document.documentElement.style.setProperty('--active-scale', String(currentConfig.line_scale));
+        await saveConfig();
     });
-}
-if (r15) {
-    r15.addEventListener('mousedown', (e) => e.stopPropagation());
-    r15.addEventListener('change', async (e) => {
-        if (e.target.checked) {
-            currentConfig.line_scale = 1.5;
-            document.documentElement.style.setProperty('--active-scale', '1.5');
-            await saveConfig();
-        }
-    });
-}
+});
 
 const offsetSlider = document.getElementById('sync-offset-slider');
 if (offsetSlider) {
@@ -880,19 +862,7 @@ function setupSponsorListeners() {
 setupSponsorListeners();
 
 function setupAccountAndCustomClientListeners() {
-    const customClientInput = document.getElementById('custom-client-id-input');
     const disconnectBtn = document.getElementById('disconnect-account-btn');
-
-    if (customClientInput) {
-        customClientInput.addEventListener('mousedown', (e) => e.stopPropagation());
-        customClientInput.value = currentConfig.custom_client_id || '';
-        customClientInput.addEventListener('change', async (e) => {
-            const val = e.target.value.trim();
-            currentConfig.custom_client_id = val;
-            spotifyClientId = val || BUILTIN_DEFAULT_SPOTIFY_CLIENT_ID;
-            await saveConfig();
-        });
-    }
 
     if (disconnectBtn) {
         disconnectBtn.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -1360,8 +1330,7 @@ function fromBase64Utf8(b64) {
     return decodeURIComponent(escape(atob(b64)));
 }
 async function loadEnv() {
-    // Custom client ID from Settings, else the built-in public PKCE client ID
-    spotifyClientId = (currentConfig.custom_client_id || '').trim() || BUILTIN_DEFAULT_SPOTIFY_CLIENT_ID;
+    spotifyClientId = BUILTIN_DEFAULT_SPOTIFY_CLIENT_ID; // built-in public PKCE client ID
 }
 
 function updateUI(songInfo, placeholderText) {
