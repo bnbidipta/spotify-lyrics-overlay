@@ -78,7 +78,9 @@ const lrcApplyBtn = document.getElementById('lrc-apply-btn');
 const lrcCancelBtn = document.getElementById('lrc-cancel-btn');
 
 Neutralino.init();
-Neutralino.window.setDraggableRegion('drag-handle');
+// Drag from anywhere on the top bar (except its buttons) or the song title, not just the thin handle
+Neutralino.window.setDraggableRegion('top-window-bar', { exclude: ['nudge-controls', 'window-controls'] }).catch(() => {});
+Neutralino.window.setDraggableRegion('track-meta').catch(() => {});
 
 closeBtn.addEventListener('mousedown', (e) => e.stopPropagation());
 loginBtn.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -106,7 +108,11 @@ let currentConfig = {
     provider_order: ["lrclib", "netease", "lyricsovh"],
     song_offsets: {},
     streamer_mode: false,
-    custom_client_id: ""
+    custom_client_id: "",
+    lyric_style: "classic",
+    album_colors: false,
+    beat_glow: false,
+    keep_awake: false
 };
 
 // Per-user data folder (%APPDATA%\Overtone); set in initDataDir() before any config/cache I/O
@@ -205,7 +211,7 @@ async function loadConfig() {
     try {
         const content = await Neutralino.filesystem.readFile(dataPath('config.json'));
         if (content) {
-            currentConfig = { ...currentConfig, ...JSON.parse(content) };
+            currentConfig = { ...currentConfig, ...JSON.parse(content.replace(/^\uFEFF/, '')) };
             delete currentConfig.telemetry;
             delete currentConfig.autostart;
             isAlwaysOnTop = currentConfig.always_on_top;
@@ -414,6 +420,7 @@ if (lockBtn) {
 
 function showSettings() {
     if (!settingsPanel) return;
+    populateDisplaySelect();
     settingsPanel.style.display = 'flex';
     if (settingsBtn) settingsBtn.classList.add('active');
 }
@@ -644,6 +651,20 @@ function applySettings() {
         ambientGlowCheckbox.checked = currentConfig.ambient_glow !== false;
     }
     updateAmbientBackdrop(currentAlbumArtUrl);
+
+    const lyricStyleSelect = document.getElementById('lyric-style-select');
+    if (lyricStyleSelect) lyricStyleSelect.value = currentConfig.lyric_style || 'classic';
+    applyLyricStyle();
+    const albumColorsCheckbox = document.getElementById('album-colors-optin');
+    if (albumColorsCheckbox) albumColorsCheckbox.checked = !!currentConfig.album_colors;
+    updateAlbumAccent(currentAlbumArtUrl);
+    const beatGlowCheckbox = document.getElementById('beat-glow-optin');
+    if (beatGlowCheckbox) beatGlowCheckbox.checked = !!currentConfig.beat_glow;
+    applyBeatGlowSetting();
+    const keepAwakeCheckbox = document.getElementById('keep-awake-optin');
+    if (keepAwakeCheckbox) keepAwakeCheckbox.checked = !!currentConfig.keep_awake;
+
+    checkAutostartState();
 
     // Sync Spotify Watcher checkbox with registry state
     checkSpotifyWatcherState();
@@ -878,14 +899,57 @@ function setupAccountAndCustomClientListeners() {
         disconnectBtn.addEventListener('click', async () => {
             if (confirm('Disconnect your Spotify account from the overlay?')) {
                 if (playbackPollInterval) clearInterval(playbackPollInterval);
-                if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                if (!mediaAgentActive && animationFrameId) cancelAnimationFrame(animationFrameId);
                 await clearSession();
+                currentSpotifyTrackId = null;
                 showAuthRequired();
             }
         });
     }
 }
 setupAccountAndCustomClientListeners();
+
+// --- New settings: lyric style, album colours, beat glow, keep awake, connect account ---
+function bindSetting(id, event, handler) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('mousedown', (e) => e.stopPropagation());
+    el.addEventListener(event, async (e) => { handler(e); await saveConfig(); });
+}
+bindSetting('lyric-style-select', 'change', (e) => { currentConfig.lyric_style = e.target.value; applyLyricStyle(); lastActiveIndex = -1; });
+bindSetting('album-colors-optin', 'change', (e) => { currentConfig.album_colors = e.target.checked; updateAlbumAccent(currentAlbumArtUrl); });
+bindSetting('beat-glow-optin', 'change', (e) => { currentConfig.beat_glow = e.target.checked; applyBeatGlowSetting(); });
+bindSetting('keep-awake-optin', 'change', (e) => { currentConfig.keep_awake = e.target.checked; sendAgent(`awake ${e.target.checked ? 'on' : 'off'}`); });
+const connectAccountBtn = document.getElementById('connect-account-btn');
+if (connectAccountBtn) {
+    connectAccountBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+    connectAccountBtn.addEventListener('click', () => performLogin());
+}
+
+// --- Start with Windows (per-user Run key, managed by window_utils) ---
+async function runAutostartAction(action) {
+    const res = await Neutralino.os.execCommand(`"${window.NL_PATH}/window_utils.exe" -Action ${action}`);
+    return JSON.parse(res.stdOut.trim());
+}
+async function checkAutostartState() {
+    const checkbox = document.getElementById('autostart-optin');
+    if (!checkbox) return;
+    try { checkbox.checked = !!(await runAutostartAction('check-autostart')).autostart; } catch (e) {}
+}
+const autostartCheckbox = document.getElementById('autostart-optin');
+if (autostartCheckbox) {
+    autostartCheckbox.addEventListener('mousedown', (e) => e.stopPropagation());
+    autostartCheckbox.addEventListener('change', async (e) => {
+        try {
+            const data = await runAutostartAction(e.target.checked ? 'enable-autostart' : 'disable-autostart');
+            if (data.error) throw new Error(data.error);
+            e.target.checked = !!data.autostart;
+        } catch (err) {
+            e.target.checked = !e.target.checked;
+            showToast('Could not change Start with Windows');
+        }
+    });
+}
 
 // --- Spotify Watcher & Shortcuts ---
 async function checkSpotifyWatcherState() {
@@ -960,8 +1024,7 @@ if (createShortcutsBtn) {
 const prevBtn = document.getElementById('prev-btn');
 if (prevBtn) {
     prevBtn.addEventListener('click', async () => {
-        await spotifyControl('previous', 'POST');
-        setTimeout(pollPlaybackStatusOnce, 300);
+        await controlPlayback('prev', 'previous', 'POST');
     });
 }
 
@@ -971,25 +1034,23 @@ if (playBtn) {
         const action = isPlaying ? 'pause' : 'play';
         isPlaying = !isPlaying;
         playBtn.innerText = isPlaying ? '⏸️' : '▶️';
-        await spotifyControl(action, 'PUT');
-        setTimeout(pollPlaybackStatusOnce, 300);
+        await controlPlayback(action, action, 'PUT');
     });
 }
 
 const nextBtn = document.getElementById('next-btn');
 if (nextBtn) {
     nextBtn.addEventListener('click', async () => {
-        await spotifyControl('next', 'POST');
-        setTimeout(pollPlaybackStatusOnce, 300);
+        await controlPlayback('next', 'next', 'POST');
     });
 }
 
 const likeBtn = document.getElementById('like-btn');
 if (likeBtn) {
     likeBtn.addEventListener('click', async () => {
-        if (!lastTrackId) return;
+        if (!currentSpotifyTrackId) return;
         const targetLike = !isCurrentTrackLiked;
-        const success = await likeTrack(lastTrackId, targetLike);
+        const success = await likeTrack(currentSpotifyTrackId, targetLike);
         if (success) {
             isCurrentTrackLiked = targetLike;
             updateLikeButtonUI();
@@ -1167,7 +1228,7 @@ function updateLikeButtonUI() {
 }
 
 async function pollPlaybackStatusOnce() {
-    if (!accessToken) return;
+    if (!accessToken || mediaAgentActive) return;
     try {
         const response = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
             headers: { 'Authorization': `Bearer ${accessToken}` }
@@ -1316,6 +1377,8 @@ function displayPlaceholderLyric(text) {
     lyricsTextEl.appendChild(lineEl);
 }
 function showAuthRequired() {
+    updateAccountUI();
+    if (mediaAgentActive) return; // lyrics work without login
     authSection.style.display = 'flex';
     lyricsSection.style.display = 'none';
     const disconnectBtn = document.getElementById('disconnect-account-btn');
@@ -1324,8 +1387,7 @@ function showAuthRequired() {
 function hideAuthRequired() {
     authSection.style.display = 'none';
     lyricsSection.style.display = 'flex';
-    const disconnectBtn = document.getElementById('disconnect-account-btn');
-    if (disconnectBtn) disconnectBtn.style.display = 'block';
+    updateAccountUI();
 }
 
 // --- PKCE Token Exchange via fetch (NO PowerShell, NO secret) ---
@@ -1515,7 +1577,7 @@ async function refreshSpotifyToken() {
 
 async function performLogin() {
     if (!spotifyClientId) spotifyClientId = BUILTIN_DEFAULT_SPOTIFY_CLIENT_ID;
-    updateUI('Connecting to Spotify...', 'Browser opened for login...');
+    if (mediaAgentActive) showToast('Finish logging in to Spotify in your browser'); else updateUI('Connecting to Spotify...', 'Browser opened for login...');
     loginBtn.disabled = true;
     loginBtn.innerHTML = `<span>Connecting...</span>`;
     try {
@@ -1551,8 +1613,8 @@ async function performLogin() {
         scheduleProactiveRefresh(expiresAt);
 
         hideAuthRequired();
-        updateUI('Connecting...', 'Authenticated. Resolving playback...');
-        startPlaybackMonitoring();
+        if (mediaAgentActive) { if (lastTrackId) resolveLikeTarget({ trackName: currentTrackName, spotifyId: null }); }
+        else { updateUI('Connecting...', 'Authenticated. Resolving playback...'); startPlaybackMonitoring(); }
     } catch (err) {
         console.error('Login error', err);
         alert('Auth failed: ' + err.message);
@@ -1657,7 +1719,7 @@ function startPlaybackMonitoring() {
     if (playbackPollInterval) clearInterval(playbackPollInterval);
     startLyricsSyncLoop();
     playbackPollInterval = setInterval(async () => {
-        if (!accessToken) return;
+        if (!accessToken || mediaAgentActive) return;
 
         // Proactive token refresh if within 60s of expiration
         if (currentSession && currentSession.expiresAt && Date.now() > currentSession.expiresAt - 60000) {
@@ -1725,85 +1787,22 @@ function startPlaybackMonitoring() {
             }
 
             // Valid active playback data received
-            consecutiveIdleCount = 0;
-            progressMsLastPoll = data.progress_ms;
-            timestampLastPoll = Date.now();
-            isPlaying = data.is_playing;
-            
-            const playBtn = document.getElementById('play-btn');
-            if (playBtn) playBtn.innerText = isPlaying ? '⏸️' : '▶️';
-
-            trackDurationMs = track.duration_ms || 0;
-            const trackName = track.name || 'Unknown Track';
             const artistsList = (track.artists && Array.isArray(track.artists) && track.artists.length > 0)
                 ? track.artists.map(a => a.name).filter(Boolean)
                 : ['Unknown Artist'];
-            const artistName = artistsList.join(', ');
-            const primaryArtist = artistsList[0] || 'Unknown Artist';
-
-            currentTrackName = trackName;
-            currentArtistName = artistName;
-            currentAlbumArtUrl = (track.album && track.album.images && track.album.images.length > 0) ? track.album.images[0].url : '';
-            updateAmbientBackdrop(currentAlbumArtUrl);
-            
-            const headerArt = document.getElementById('header-album-art');
-            const headerTitle = document.getElementById('header-title');
-            if (headerArt && track.album && track.album.images && track.album.images.length > 0) {
-                headerArt.src = track.album.images[Math.min(2, track.album.images.length - 1)].url;
-                headerArt.style.display = 'block';
-            }
-            if (headerTitle) {
-                headerTitle.innerText = `${trackName} - ${artistName}`;
-            }
-
-            const trackId = track.id || track.uri || `track_${trackName}_${primaryArtist}`;
-            const lyricsMissing = !parsedLyrics || parsedLyrics.length === 0;
-
-            if (trackId !== lastTrackId || lyricsMissing) {
-                lastTrackId = trackId;
-                
-                // Update sync offset slider for this track
-                const offset = (currentConfig.song_offsets && currentConfig.song_offsets[trackId] !== undefined)
-                    ? currentConfig.song_offsets[trackId]
-                    : currentConfig.sync_offset;
-                const offsetSlider = document.getElementById('sync-offset-slider');
-                if (offsetSlider) offsetSlider.value = offset;
-                const offsetVal = document.getElementById('sync-offset-val');
-                if (offsetVal) offsetVal.innerText = `${offset > 0 ? '+' : ''}${offset}ms`;
-
-                const songInfo = `${trackName} - ${artistName}`;
-                updateUI(songInfo, 'Searching for lyrics...');
-                lastActiveIndex = -1;
-                const cached = await getCachedLyrics(trackName, primaryArtist);
-                if (cached) {
-                    parsedLyrics = cached.lines;
-                    if (isTranslationActive) {
-                        await translateLyrics(parsedLyrics);
-                    }
-                    renderLyrics(parsedLyrics);
-                    updateUI(songInfo, null);
-                    hideManualSearchPanel();
-                    if (track.id) checkTrackLikedStatus(track.id);
-                    return;
-                }
-                lastSearchTrackName = trackName;
-                lastSearchArtistName = primaryArtist;
-                const result = await fetchLyrics(trackName, primaryArtist);
-                parsedLyrics = result.lines;
-                if (isTranslationActive) {
-                    await translateLyrics(parsedLyrics);
-                }
-                renderLyrics(parsedLyrics);
-                updateUI(songInfo, null);
-                const isError = result.lines.length === 0 || (result.lines.length === 1 && result.lines[0].text === "Lyrics not found for this track.");
-                if (isError) {
-                    showManualSearchPanel(primaryArtist, trackName);
-                } else {
-                    hideManualSearchPanel();
-                    try { await cacheLyrics(trackName, primaryArtist, result); } catch {}
-                }
-                if (track.id) checkTrackLikedStatus(track.id);
-            }
+            const images = (track.album && track.album.images) || [];
+            await applyPlayback({
+                trackId: track.id || track.uri || `track_${track.name}_${artistsList[0]}`,
+                trackName: track.name || 'Unknown Track',
+                artistName: artistsList.join(', '),
+                primaryArtist: artistsList[0] || 'Unknown Artist',
+                artUrl: images.length ? images[0].url : '',
+                thumbUrl: images.length ? images[Math.min(2, images.length - 1)].url : '',
+                progressMs: data.progress_ms,
+                playing: data.is_playing,
+                durationMs: track.duration_ms || 0,
+                spotifyId: track.id || null
+            });
         } catch (err) {
             if (err.name === 'TypeError' || String(err).includes('fetch') || !navigator.onLine) {
                 console.debug('Playback poll network wait:', err.message);
@@ -1812,6 +1811,303 @@ function startPlaybackMonitoring() {
             }
         }
     }, 3000);
+}
+
+// Shared now-playing handler: fed by the media agent (default, any player) or the Spotify Web API (fallback)
+let fetchingTrackId = null;
+let currentSpotifyTrackId = null;
+async function applyPlayback(info) {
+    consecutiveIdleCount = 0;
+    progressMsLastPoll = info.progressMs;
+    timestampLastPoll = Date.now();
+    isPlaying = info.playing;
+    const playBtn = document.getElementById('play-btn');
+    if (playBtn) playBtn.innerText = isPlaying ? '⏸️' : '▶️';
+
+    trackDurationMs = info.durationMs || 0;
+    currentTrackName = info.trackName;
+    currentArtistName = info.artistName;
+    if (info.artUrl !== undefined && info.artUrl !== currentAlbumArtUrl) {
+        currentAlbumArtUrl = info.artUrl || '';
+        updateAmbientBackdrop(currentAlbumArtUrl);
+        updateAlbumAccent(currentAlbumArtUrl);
+        const headerArt = document.getElementById('header-album-art');
+        const thumb = info.thumbUrl || info.artUrl;
+        if (headerArt) {
+            if (thumb) { headerArt.src = thumb; headerArt.style.display = 'block'; }
+            else headerArt.style.display = 'none';
+        }
+    }
+    const headerTitle = document.getElementById('header-title');
+    const songInfo = info.artistName ? `${info.trackName} - ${info.artistName}` : info.trackName;
+    if (headerTitle) headerTitle.innerText = songInfo;
+
+    const trackId = info.trackId;
+    const lyricsMissing = !parsedLyrics || parsedLyrics.length === 0;
+    if ((trackId === lastTrackId && !lyricsMissing) || fetchingTrackId === trackId) return;
+
+    lastTrackId = trackId;
+    fetchingTrackId = trackId;
+    try {
+        const offset = (currentConfig.song_offsets && currentConfig.song_offsets[trackId] !== undefined)
+            ? currentConfig.song_offsets[trackId]
+            : currentConfig.sync_offset;
+        const offsetSlider = document.getElementById('sync-offset-slider');
+        if (offsetSlider) offsetSlider.value = offset;
+        const offsetVal = document.getElementById('sync-offset-val');
+        if (offsetVal) offsetVal.innerText = `${offset > 0 ? '+' : ''}${offset}ms`;
+
+        updateUI(songInfo, 'Searching for lyrics...');
+        lastActiveIndex = -1;
+        resolveLikeTarget(info);
+
+        const cached = await getCachedLyrics(info.trackName, info.primaryArtist);
+        let result;
+        if (cached) {
+            result = { lines: cached.lines };
+        } else {
+            lastSearchTrackName = info.trackName;
+            lastSearchArtistName = info.primaryArtist;
+            result = await fetchLyrics(info.trackName, info.primaryArtist);
+        }
+        if (lastTrackId !== trackId) return; // track changed while fetching
+        parsedLyrics = result.lines;
+        if (isTranslationActive) await translateLyrics(parsedLyrics);
+        renderLyrics(parsedLyrics);
+        updateUI(songInfo, null);
+        const isError = result.lines.length === 0 || (result.lines.length === 1 && result.lines[0].text === "Lyrics not found for this track.");
+        if (isError) {
+            showManualSearchPanel(info.primaryArtist, info.trackName);
+        } else {
+            hideManualSearchPanel();
+            if (!cached) { try { await cacheLyrics(info.trackName, info.primaryArtist, result); } catch {} }
+        }
+    } finally {
+        if (fetchingTrackId === trackId) fetchingTrackId = null;
+    }
+}
+
+// The like button needs a Spotify track id; the media agent doesn't know it, so ask Spotify (only when connected)
+async function resolveLikeTarget(info) {
+    currentSpotifyTrackId = info.spotifyId || null;
+    if (!accessToken) return;
+    if (!currentSpotifyTrackId) {
+        try {
+            const res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+                headers: { 'Authorization': `Bearer ${accessToken}` }
+            });
+            if (res.status !== 200) return;
+            const data = await res.json();
+            if (data && data.item && data.item.id && data.item.name === info.trackName) currentSpotifyTrackId = data.item.id;
+        } catch (e) {}
+    }
+    if (currentSpotifyTrackId) checkTrackLikedStatus(currentSpotifyTrackId);
+}
+
+// --- Media agent: Windows media controls (any player, no login) + beat capture + keep-awake ---
+let mediaAgent = null;
+let mediaAgentActive = false;
+let mediaAgentBuffer = '';
+let mediaAgentRestarts = 0;
+
+async function startMediaAgent() {
+    try {
+        mediaAgentBuffer = '';
+        mediaAgent = await Neutralino.os.spawnProcess(`"${window.NL_PATH}/media_agent.exe" -ParentPid ${window.NL_PID}`);
+    } catch (e) {
+        mediaAgent = null;
+        onMediaAgentUnavailable();
+    }
+}
+
+function sendAgent(command) {
+    if (!mediaAgent) return;
+    Neutralino.os.updateSpawnedProcess(mediaAgent.id, 'stdIn', command + '\n').catch(() => {});
+}
+
+Neutralino.events.on('spawnedProcess', (evt) => {
+    if (!mediaAgent || !evt.detail || evt.detail.id !== mediaAgent.id) return;
+    if (evt.detail.action === 'stdOut') {
+        mediaAgentBuffer += evt.detail.data;
+        let nl;
+        while ((nl = mediaAgentBuffer.indexOf('\n')) >= 0) {
+            const line = mediaAgentBuffer.slice(0, nl).trim();
+            mediaAgentBuffer = mediaAgentBuffer.slice(nl + 1);
+            if (line) { try { handleAgentMessage(JSON.parse(line)); } catch (e) {} }
+        }
+    } else if (evt.detail.action === 'exit') {
+        mediaAgent = null;
+        mediaAgentActive = false;
+        if (isExiting) return;
+        if (mediaAgentRestarts++ < 3) setTimeout(startMediaAgent, 2000);
+        else onMediaAgentUnavailable();
+    }
+});
+
+function onMediaAgentUnavailable() {
+    mediaAgentActive = false;
+    if (accessToken) startPlaybackMonitoring();
+    else showAuthRequired();
+}
+
+function handleAgentMessage(msg) {
+    switch (msg.type) {
+        case 'ready':
+            mediaAgentActive = true;
+            mediaAgentRestarts = 0;
+            hideAuthRequired();
+            if (!lastTrackId) updateUI('Nothing playing', 'Play a song in Spotify or any player to see lyrics.');
+            sendAgent(`beat ${currentConfig.beat_glow ? 'on' : 'off'}`);
+            sendAgent(`awake ${currentConfig.keep_awake ? 'on' : 'off'}`);
+            startLyricsSyncLoop();
+            break;
+        case 'state': {
+            if (!msg.active || !msg.title) {
+                if (lastTrackId) clearPlaybackUI();
+                return;
+            }
+            const artist = msg.artist || '';
+            const primaryArtist = artist.split(/,| & | feat\.? | ft\.? /i)[0].trim() || artist;
+            applyPlayback({
+                trackId: `${msg.title}|${artist}`,
+                trackName: msg.title,
+                artistName: artist,
+                primaryArtist,
+                artUrl: msg.art !== undefined ? (msg.art || '') : undefined,
+                progressMs: msg.positionMs || 0,
+                playing: !!msg.playing,
+                durationMs: msg.durationMs || 0,
+                spotifyId: null
+            });
+            break;
+        }
+        case 'level':
+            beatGlowTarget = msg.beat ? 1 : Math.max(beatGlowTarget, (msg.v || 0) * 0.55);
+            break;
+        case 'error':
+            onMediaAgentUnavailable();
+            break;
+    }
+}
+
+// Playback controls go through Windows media controls when available (works without Premium/login)
+async function controlPlayback(agentCmd, spotifyAction, method) {
+    if (mediaAgentActive) sendAgent(agentCmd);
+    else await spotifyControl(spotifyAction, method);
+    setTimeout(pollPlaybackStatusOnce, 300);
+}
+
+// --- Beat-synced edge glow, confined to this window ---
+let beatGlowLevel = 0;
+let beatGlowTarget = 0;
+const beatGlowEl = document.getElementById('beat-glow');
+function applyBeatGlowSetting() {
+    if (beatGlowEl) beatGlowEl.classList.toggle('on', !!currentConfig.beat_glow);
+    sendAgent(`beat ${currentConfig.beat_glow ? 'on' : 'off'}`);
+}
+function tickBeatGlow() {
+    if (!currentConfig.beat_glow || !beatGlowEl) return;
+    beatGlowLevel = Math.max(beatGlowTarget, beatGlowLevel * 0.9);
+    beatGlowTarget *= 0.75;
+    beatGlowEl.style.setProperty('--level', beatGlowLevel.toFixed(3));
+}
+
+// --- Album-cover colours: the most vivid hue of the artwork drives --accent ---
+function updateAlbumAccent(url) {
+    const container = document.getElementById('lyrics-container');
+    if (container) container.dataset.albumColors = currentConfig.album_colors ? 'on' : 'off';
+    if (!url || !currentConfig.album_colors) {
+        document.documentElement.style.removeProperty('--accent');
+        return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+        try {
+            const size = 32;
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, size, size);
+            const px = ctx.getImageData(0, 0, size, size).data;
+            const buckets = Array.from({ length: 12 }, () => ({ score: 0, r: 0, g: 0, b: 0 }));
+            for (let i = 0; i < px.length; i += 4) {
+                const r = px[i], g = px[i + 1], b = px[i + 2];
+                const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                const v = max / 255, sat = max ? (max - min) / max : 0;
+                if (v < 0.25 || sat < 0.25) continue;
+                let h = 0;
+                if (max === r) h = ((g - b) / (max - min)) % 6;
+                else if (max === g) h = (b - r) / (max - min) + 2;
+                else h = (r - g) / (max - min) + 4;
+                const bucket = buckets[Math.floor(((h * 60 + 360) % 360) / 30)];
+                const w = sat * v;
+                bucket.score += w; bucket.r += r * w; bucket.g += g * w; bucket.b += b * w;
+            }
+            const best = buckets.reduce((a, c) => (c.score > a.score ? c : a));
+            if (best.score < 1) { document.documentElement.style.removeProperty('--accent'); return; }
+            let r = best.r / best.score, g = best.g / best.score, b = best.b / best.score;
+            const lift = 220 / Math.max(r, g, b, 1); // keep it bright enough to read over the dark glass
+            if (lift > 1) { r *= lift; g *= lift; b *= lift; }
+            document.documentElement.style.setProperty('--accent', `${Math.round(Math.min(255, r))}, ${Math.round(Math.min(255, g))}, ${Math.round(Math.min(255, b))}`);
+        } catch (e) {
+            document.documentElement.style.removeProperty('--accent');
+        }
+    };
+    img.src = url;
+}
+
+// --- Lyric styles ---
+function applyLyricStyle() {
+    if (lyricsTextEl) lyricsTextEl.className = `style-${currentConfig.lyric_style || 'classic'}`;
+}
+
+// --- Display picker ---
+let knownDisplays = [];
+async function populateDisplaySelect() {
+    const select = document.getElementById('display-select');
+    if (!select || window.NL_MODE !== 'window') return;
+    try {
+        const res = await Neutralino.os.execCommand(`"${window.NL_PATH}/window_utils.exe" -Action list-displays`);
+        knownDisplays = JSON.parse(res.stdOut.trim());
+        const pos = await Neutralino.window.getPosition();
+        const size = await Neutralino.window.getSize();
+        const cx = pos.x + size.width / 2, cy = pos.y + size.height / 2;
+        select.innerHTML = '';
+        knownDisplays.forEach((d, i) => {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = `Display ${i + 1}${d.primary ? ' (main)' : ''} - ${d.width}x${d.height}`;
+            if (cx >= d.x && cx < d.x + d.width && cy >= d.y && cy < d.y + d.height) opt.selected = true;
+            select.appendChild(opt);
+        });
+        select.disabled = knownDisplays.length < 2;
+    } catch (e) {}
+}
+
+const displaySelect = document.getElementById('display-select');
+if (displaySelect) {
+    displaySelect.addEventListener('mousedown', (e) => e.stopPropagation());
+    displaySelect.addEventListener('change', async (e) => {
+        const d = knownDisplays[parseInt(e.target.value, 10)];
+        if (!d) return;
+        try {
+            const size = await Neutralino.window.getSize();
+            const w = Math.min(size.width, d.width), h = Math.min(size.height, d.height);
+            await Neutralino.window.setSize({ width: w, height: h });
+            await Neutralino.window.move(Math.round(d.x + (d.width - w) / 2), Math.round(d.y + (d.height - h) / 2));
+            queueWindowBoundsSave(); // remembered; validate-bounds re-centres on the main display if it's unplugged
+        } catch (err) {}
+    });
+}
+
+function updateAccountUI() {
+    const connectBtn = document.getElementById('connect-account-btn');
+    const disconnectBtn = document.getElementById('disconnect-account-btn');
+    const likeBtn = document.getElementById('like-btn');
+    if (connectBtn) connectBtn.style.display = accessToken ? 'none' : 'block';
+    if (disconnectBtn) disconnectBtn.style.display = accessToken ? 'block' : 'none';
+    if (likeBtn) likeBtn.style.display = accessToken ? '' : 'none';
 }
 
 async function fetchLyrics(trackName, artistName) {
@@ -1931,7 +2227,7 @@ function formatTime(ms) {
 }
 
 async function seekToLyricLine(timeMs, el) {
-    if (!accessToken || timeMs < 0) return;
+    if ((!accessToken && !mediaAgentActive) || timeMs < 0) return;
 
     if (el) {
         el.classList.add('seeking');
@@ -1947,7 +2243,8 @@ async function seekToLyricLine(timeMs, el) {
     showToast(`Jumped to ${formatTime(timeMs)}`);
 
     try {
-        await spotifyControl(`seek?position_ms=${timeMs}`, 'PUT');
+        if (mediaAgentActive) sendAgent(`seek ${Math.max(0, Math.round(timeMs))}`);
+        else await spotifyControl(`seek?position_ms=${timeMs}`, 'PUT');
     } catch (err) {
         console.warn('Click-to-seek failed:', err);
     }
@@ -1973,7 +2270,8 @@ if (lyricsTextEl) {
 function startLyricsSyncLoop() {
     if (animationFrameId) cancelAnimationFrame(animationFrameId);
     function update() {
-        if (accessToken) {
+        tickBeatGlow();
+        if (accessToken || mediaAgentActive) {
             let currentProgress = progressMsLastPoll + getEffectiveSyncOffset();
             if (isPlaying) currentProgress += (Date.now() - timestampLastPoll);
             highlightActiveLyric(currentProgress);
@@ -1993,6 +2291,16 @@ function startLyricsSyncLoop() {
     animationFrameId = requestAnimationFrame(update);
 }
 
+function centerLyricLine(el) {
+    const listRect = lyricsTextEl.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const top = lyricsTextEl.scrollTop + (elRect.top - listRect.top) - (lyricsTextEl.clientHeight - elRect.height) / 2;
+    lyricsTextEl.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    const container = document.getElementById('lyrics-container');
+    if (container && container.scrollTop) container.scrollTop = 0;
+    if (document.scrollingElement && document.scrollingElement.scrollTop) document.scrollingElement.scrollTop = 0;
+}
+
 function highlightActiveLyric(currentProgress) {
     let activeIndex = -1;
     for (let i = 0; i < parsedLyrics.length; i++) {
@@ -2008,12 +2316,20 @@ function highlightActiveLyric(currentProgress) {
                 const prev = document.getElementById(`line-${lastActiveIndex}`);
                 if (prev) prev.classList.remove('active');
             }
+            lyricsTextEl.querySelectorAll('.lyric-line').forEach((lineEl, i) => {
+                const d = Math.abs(i - activeIndex);
+                lineEl.classList.toggle('past', i < activeIndex);
+                lineEl.classList.toggle('near-1', d === 1);
+                lineEl.classList.toggle('near-2', d === 2);
+            });
             const activeEl = document.getElementById(`line-${activeIndex}`);
             if (activeEl) {
                 activeEl.classList.add('active');
                 // Only auto-scroll if user hasn't manually scrolled in the last 3 seconds
                 if (Date.now() - lastUserScrollTime > 3000) {
-                    activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    // Scroll only the lyrics list. scrollIntoView would also scroll the overflow:hidden
+                    // container/page and push the top bar (drag handle, settings, close) out of view.
+                    centerLyricLine(activeEl);
                 }
             }
             lastActiveIndex = activeIndex;
@@ -2075,6 +2391,8 @@ async function onStart() {
     setupWindowBoundsListeners();
     checkForUpdates();
     await loadEnv();
+    updateAccountUI();
+    startMediaAgent();
 
     const session = await loadSession();
     if (session && session.refreshToken) {
@@ -2082,7 +2400,7 @@ async function onStart() {
         if (!session.accessToken || Date.now() > (session.expiresAt - 300000)) {
             try {
                 hideAuthRequired();
-                updateUI('Connecting...', 'Refreshing session...');
+                if (!mediaAgentActive) updateUI('Connecting...', 'Refreshing session...');
                 await refreshSpotifyToken();
                 startPlaybackMonitoring();
             } catch (err) {
@@ -2098,7 +2416,7 @@ async function onStart() {
             accessToken = session.accessToken;
             scheduleProactiveRefresh(session.expiresAt);
             hideAuthRequired();
-            updateUI('Connecting...', 'Restoring session...');
+            if (!mediaAgentActive) updateUI('Connecting...', 'Restoring session...');
             startPlaybackMonitoring();
         }
     } else {

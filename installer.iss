@@ -26,7 +26,7 @@ OutputDir=.
 OutputBaseFilename=Overtone-Setup-{#AppVersion}
 PrivilegesRequired=lowest
 CloseApplications=yes
-CloseApplicationsFilter=overtone.exe,spotify-lyrics-overlay.exe,obs_server.exe,spotify_watcher.exe,neutralino-win_x64.exe
+CloseApplicationsFilter=overtone.exe,spotify-lyrics-overlay.exe,obs_server.exe,spotify_watcher.exe,media_agent.exe,neutralino-win_x64.exe
 
 [InstallDelete]
 ; Pre-rename leftovers
@@ -45,6 +45,7 @@ Source: "neutralino-release\secure_store.exe"; DestDir: "{app}"; Flags: ignoreve
 Source: "neutralino-release\window_utils.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "neutralino-release\obs_server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "neutralino-release\spotify_watcher.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "neutralino-release\media_agent.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Overtone"; Filename: "{app}\overtone.exe"; IconFilename: "{app}\appIcon.ico"
@@ -57,5 +58,12 @@ Filename: "{app}\overtone.exe"; Description: "Launch Overtone"; Flags: nowait po
 [UninstallRun]
 ; Remove the watcher's Run key and stop helpers so nothing points at deleted files
 Filename: "{app}\window_utils.exe"; Parameters: "-Action disable-spotify-watcher"; Flags: runhidden; RunOnceId: "DisableWatcher"
+Filename: "{app}\window_utils.exe"; Parameters: "-Action disable-autostart"; Flags: runhidden; RunOnceId: "DisableAutostart"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM obs_server.exe"; Flags: runhidden; RunOnceId: "KillObs"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM media_agent.exe"; Flags: runhidden; RunOnceId: "KillAgent"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM overtone.exe"; Flags: runhidden; RunOnceId: "KillApp"
+
+[UninstallDelete]
+; Shortcuts made by Settings > Create Shortcuts (outside the installer's own group)
+Type: files; Name: "{userprograms}\Overtone.lnk"
+Type: files; Name: "{userdesktop}\Overtone.lnk"

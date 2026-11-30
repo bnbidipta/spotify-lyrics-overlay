@@ -24,6 +24,8 @@ $helpers = @{
     fetch_lyrics    = @("/r:System.Web.Extensions.dll")
     obs_server      = @()
     spotify_watcher = @()
+    # WinRT metadata ships with Windows (no SDK): Windows media controls + system audio for the media agent
+    media_agent     = @("/r:$env:WINDIR\System32\WinMetadata\Windows.Media.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Storage.winmd", "/r:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\System.Runtime.dll")
 }
 foreach ($name in $helpers.Keys) {
     & $csc /nologo @($helpers[$name]) "/out:neutralino-app\$name.exe" "neutralino-app\$name.cs"

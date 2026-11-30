@@ -2,6 +2,7 @@
     --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     --font-size: 10px;
     --active-scale: 1.2;
+    --accent: 34, 229, 109; /* r, g, b: Spotify-style green; replaced by album colour when enabled */
 }
 
 html, body {
@@ -24,7 +25,7 @@ html, body {
     text-align: center;
     color: white;
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
-    padding: 8px 10px 14px 10px;
+    padding: 0 10px 14px 10px;
     background: rgba(18, 18, 18, 0.6);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -253,7 +254,7 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 2px 4px 2px;
+    padding: 8px 2px 4px 2px; /* top padding lives here so the window edge is draggable */
     box-sizing: border-box;
     position: relative;
     z-index: 2;
@@ -1419,3 +1420,83 @@ html, body {
 
 
 
+
+/* ─── Album-cover colours (Settings: Match lyric colours to album) ─── */
+#lyrics-container[data-album-colors="on"] .lyric-line.active {
+    color: rgb(var(--accent));
+    text-shadow: 0 0 18px rgba(var(--accent), 0.7), 0 0 35px rgba(var(--accent), 0.35), 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+#lyrics-container[data-album-colors="on"] .lyric-line.active .word.active {
+    color: #ffffff;
+    text-shadow: 0 0 14px rgb(var(--accent)), 0 0 28px rgba(var(--accent), 0.9), 0 0 42px rgba(var(--accent), 0.5);
+}
+
+/* ─── In-window beat glow: lights the app window's own edges only ─── */
+#beat-glow {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    --level: 0;
+    box-shadow:
+        inset 0 0 calc(6px + 26px * var(--level)) calc(1px + 5px * var(--level)) rgba(var(--accent), calc(0.25 + 0.6 * var(--level))),
+        inset 0 0 2px 1px rgba(var(--accent), calc(0.35 + 0.5 * var(--level)));
+}
+#beat-glow.on { opacity: 1; }
+
+/* ─── Lyric styles (Settings: Lyric style) ─── */
+/* Kinetic: active words pop in with a bounce; finished lines drift up and fade */
+#lyrics-text.style-kinetic .lyric-line { transform: scale(0.9) translateY(4px); opacity: 0.55; }
+#lyrics-text.style-kinetic .lyric-line.past { transform: scale(0.85) translateY(-6px); opacity: 0.3; }
+#lyrics-text.style-kinetic .lyric-line.active { opacity: 1; transform: scale(var(--active-scale)) translateY(0); }
+#lyrics-text.style-kinetic .lyric-line.active .word { display: inline-block; opacity: 0.4; transform: translateY(6px) scale(0.9); transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s; }
+#lyrics-text.style-kinetic .lyric-line.active .word.active { opacity: 1; transform: translateY(0) scale(1.08); }
+
+/* Minimal: only the current line, large and centred */
+#lyrics-text.style-minimal { justify-content: center; mask-image: none; -webkit-mask-image: none; }
+#lyrics-text.style-minimal .lyric-line:not(.active) { display: none; }
+#lyrics-text.style-minimal .lyric-line.active { font-size: calc(var(--font-size) * 1.6); transform: none; }
+
+/* Fisheye: lines magnify near the active line and shrink away from it */
+#lyrics-text.style-fisheye .lyric-line { transform: scale(0.72); opacity: 0.25; }
+#lyrics-text.style-fisheye .lyric-line.near-2 { transform: scale(0.86); opacity: 0.5; }
+#lyrics-text.style-fisheye .lyric-line.near-1 { transform: scale(1.02); opacity: 0.8; }
+#lyrics-text.style-fisheye .lyric-line.active { transform: scale(calc(var(--active-scale) * 1.15)); opacity: 1; }
+
+/* Typewriter: the active line types out; with word timing each word appears as it is sung */
+#lyrics-text.style-typewriter .lyric-line:not(.active):not(.past) { opacity: 0.25; }
+#lyrics-text.style-typewriter .lyric-line.active .word { opacity: 0; transition: none; }
+#lyrics-text.style-typewriter .lyric-line.active .word.active { opacity: 1; animation: typeIn 0.18s steps(6, end); }
+#lyrics-text.style-typewriter .lyric-line.active:not(:has(.word)) { animation: typeLine 1.2s steps(30, end); clip-path: inset(0 0 0 0); }
+@keyframes typeIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes typeLine { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+    #lyrics-text .lyric-line, #lyrics-text .lyric-line .word { transition: none !important; animation: none !important; }
+}
+
+/* Whole top bar and the song title are drag regions */
+#top-window-bar, #track-meta { cursor: move; }
+#top-window-bar button, #track-meta button { cursor: pointer; }
+
+/* Top-bar window buttons: large and readable over any background */
+#window-controls {
+    gap: 4px;
+    padding: 2px 4px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.45);
+}
+#window-controls .window-btn {
+    font-size: 15px;
+    opacity: 1;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 999px;
+}
+#window-controls .window-btn:hover { background: rgba(255, 255, 255, 0.15); }
+#window-controls .close-btn { font-size: 18px; }
+#window-controls .close-btn:hover { background: rgba(255, 70, 70, 0.6); }
+#lyrics-container.theme-light #window-controls { background: rgba(255, 255, 255, 0.7); }

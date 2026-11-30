@@ -15,6 +15,8 @@
     <div id="lyrics-container">
         <!-- Hardware-accelerated Ambient Album Art Glow Backdrop -->
         <div id="ambient-backdrop"></div>
+        <!-- In-window beat glow (Settings: Beat-synced edge glow) -->
+        <div id="beat-glow"></div>
         
         <!-- Row 1: Top Window Bar -->
         <div id="top-window-bar">
@@ -39,7 +41,7 @@
         <div id="player-bar">
             <div id="track-meta">
                 <img id="header-album-art" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Album Art" style="display:none;" />
-                <span id="header-title" title="Track Title">Connecting to Spotify...</span>
+                <span id="header-title" title="Track Title">Waiting for music...</span>
             </div>
             
             <div id="playback-controls">
@@ -115,9 +117,38 @@
                         <option value="transparent">Transparent</option>
                     </select>
                 </div>
+                <div class="slider-group">
+                    <label>Lyric Style:</label>
+                    <select id="lyric-style-select">
+                        <option value="classic">Classic scroll</option>
+                        <option value="kinetic">Kinetic</option>
+                        <option value="minimal">Minimal (current line only)</option>
+                        <option value="fisheye">Fisheye</option>
+                        <option value="typewriter">Typewriter</option>
+                    </select>
+                </div>
+                <div class="slider-group">
+                    <label>Display:</label>
+                    <select id="display-select" title="Move the overlay to another monitor"></select>
+                </div>
                 <div class="opt-in-group">
                     <label class="checkbox-label" title="Dynamic hardware-accelerated background glow matching album artwork">
                         <input type="checkbox" id="ambient-glow-optin" checked> Dynamic Album Art Glow
+                    </label>
+                </div>
+                <div class="opt-in-group">
+                    <label class="checkbox-label" title="Colour the active lyric line with the album cover's colour">
+                        <input type="checkbox" id="album-colors-optin"> Match Lyric Colours to Album
+                    </label>
+                </div>
+                <div class="opt-in-group">
+                    <label class="checkbox-label" title="Glow the edges of this window in time with the music. Listens to your PC's audio output; no microphone, nothing recorded.">
+                        <input type="checkbox" id="beat-glow-optin"> Beat-Synced Edge Glow
+                    </label>
+                </div>
+                <div class="opt-in-group">
+                    <label class="checkbox-label" title="Stop the screen from sleeping while music is playing">
+                        <input type="checkbox" id="keep-awake-optin"> Keep Screen Awake While Playing
                     </label>
                 </div>
                 <div class="provider-order-group">
@@ -130,6 +161,12 @@
                 <div class="opt-in-group">
                     <label class="checkbox-label" title="Enable Musixmatch search (opt-in due to terms of service)">
                         <input type="checkbox" id="musixmatch-optin"> Enable Musixmatch (Opt-in)
+                    </label>
+                </div>
+
+                <div class="opt-in-group">
+                    <label class="checkbox-label" title="Open Overtone when you sign in to Windows">
+                        <input type="checkbox" id="autostart-optin"> Start with Windows
                     </label>
                 </div>
 
@@ -163,7 +200,9 @@
                 </div>
                 
                 <div class="custom-client-group">
-                    <label class="section-label">Spotify Account & Client ID:</label>
+                    <label class="section-label">Spotify Account (optional):</label>
+                    <div class="custom-client-hint">Lyrics work with any player without logging in. Connect Spotify to use the like button.</div>
+                    <button id="connect-account-btn" class="account-disconnect-btn">Connect Spotify Account</button>
                     <input type="text" id="custom-client-id-input" class="custom-client-input" placeholder="Default: Built-in App ID (Zero Setup)" spellcheck="false" autocomplete="off">
                     <div class="custom-client-hint">Zero setup by default. Optional: Paste your custom Spotify Client ID.</div>
                     <button id="disconnect-account-btn" class="account-disconnect-btn" style="display: none;">Disconnect Spotify Account</button>

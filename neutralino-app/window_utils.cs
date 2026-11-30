@@ -51,6 +51,26 @@ class WindowUtils {
 
         if (string.IsNullOrEmpty(action)) return;
 
+        // Start with Windows: registers overtone.exe (next to this helper) in the per-user Run key
+        if (action == "enable-autostart" || action == "disable-autostart" || action == "check-autostart") {
+            try {
+                string target = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "overtone.exe");
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) {
+                    if (action == "enable-autostart") {
+                        if (!File.Exists(target)) { Console.WriteLine("{\"error\":\"overtone.exe not found\"}"); return; }
+                        key.SetValue("Overtone", "\"" + target + "\"");
+                        key.DeleteValue("SpotifyLyricsOverlay", false); // broken pre-rename entry
+                    } else if (action == "disable-autostart") {
+                        key.DeleteValue("Overtone", false);
+                    }
+                    Console.WriteLine("{\"autostart\":" + (key.GetValue("Overtone") != null ? "true" : "false") + "}");
+                }
+            } catch (Exception ex) {
+                Console.WriteLine("{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}");
+            }
+            return;
+        }
+
         if (action == "create-shortcuts") {
             try {
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -200,6 +220,20 @@ class WindowUtils {
             } catch (Exception ex) {
                 Console.WriteLine("{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}");
             }
+            return;
+        }
+
+        if (action == "list-displays") {
+            // Working areas of all monitors (excludes the taskbar), so the overlay can be moved onto one
+            var sb = new StringBuilder("[");
+            Screen[] screens = Screen.AllScreens;
+            for (int i = 0; i < screens.Length; i++) {
+                Rectangle w = screens[i].WorkingArea;
+                if (i > 0) sb.Append(",");
+                sb.Append("{\"index\":" + i + ",\"primary\":" + (screens[i].Primary ? "true" : "false")
+                    + ",\"x\":" + w.X + ",\"y\":" + w.Y + ",\"width\":" + w.Width + ",\"height\":" + w.Height + "}");
+            }
+            Console.WriteLine(sb.Append("]").ToString());
             return;
         }
 
