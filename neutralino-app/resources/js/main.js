@@ -109,8 +109,10 @@ let currentConfig = {
     song_offsets: {},
     streamer_mode: false,
     lyric_style: "classic",
-    album_colors: false,
-    beat_glow: false,
+    album_colors: true,
+    beat_glow: true,
+    glow_strength: 70,
+    backdrop_strength: 70,
     keep_awake: false
 };
 
@@ -217,6 +219,11 @@ async function loadConfig() {
             if (!currentConfig.settings_rev) {
                 if (currentConfig.line_scale === 1.2) currentConfig.line_scale = 1.0; // old default -> new default
                 currentConfig.settings_rev = 2;
+            }
+            if (currentConfig.settings_rev < 3) {
+                currentConfig.beat_glow = true;
+                currentConfig.album_colors = true;
+                currentConfig.settings_rev = 3;
             }
             isAlwaysOnTop = currentConfig.always_on_top;
         }
@@ -656,6 +663,7 @@ function applySettings() {
     const beatGlowCheckbox = document.getElementById('beat-glow-optin');
     if (beatGlowCheckbox) beatGlowCheckbox.checked = !!currentConfig.beat_glow;
     applyBeatGlowSetting();
+    applyStrengths();
     const keepAwakeCheckbox = document.getElementById('keep-awake-optin');
     if (keepAwakeCheckbox) keepAwakeCheckbox.checked = !!currentConfig.keep_awake;
 
@@ -773,7 +781,7 @@ function updateAmbientBackdrop(imageUrl) {
     const backdrop = document.getElementById('ambient-backdrop');
     if (!backdrop) return;
     const isGlowEnabled = currentConfig.ambient_glow !== false;
-    const isThemeAllowed = currentConfig.theme !== 'amoled' && currentConfig.theme !== 'transparent';
+    const isThemeAllowed = currentConfig.theme !== 'transparent';
     if (!isGlowEnabled || !isThemeAllowed || !imageUrl) {
         backdrop.classList.remove('active');
         backdrop.style.backgroundImage = 'none';
@@ -1191,8 +1199,8 @@ function updateLikeButtonUI() {
         likeBtn.title = isCurrentTrackLiked ? 'Unlike Track' : 'Like Track';
         const icon = likeBtn.querySelector('.heart-icon');
         if (icon) {
-            icon.setAttribute('fill', isCurrentTrackLiked ? '#1DB954' : 'none');
-            icon.setAttribute('stroke', isCurrentTrackLiked ? '#1DB954' : 'rgba(255, 255, 255, 0.85)');
+            icon.style.fill = isCurrentTrackLiked ? 'rgb(var(--accent))' : 'none';
+            icon.style.stroke = isCurrentTrackLiked ? 'rgb(var(--accent))' : 'rgba(255, 255, 255, 0.85)';
         }
     }
 }
@@ -1971,11 +1979,15 @@ let beatGlowLevel = 0;
 let beatGlowTarget = 0;
 const beatGlowEl = document.getElementById('beat-glow');
 function applyBeatGlowSetting() {
-    if (beatGlowEl) beatGlowEl.classList.toggle('on', !!currentConfig.beat_glow);
+    updateBeatGlowVisibility();
     sendAgent(`beat ${currentConfig.beat_glow ? 'on' : 'off'}`);
+}
+function updateBeatGlowVisibility() {
+    if (beatGlowEl) beatGlowEl.classList.toggle('on', !!currentConfig.beat_glow && isPlaying);
 }
 function tickBeatGlow() {
     if (!currentConfig.beat_glow || !beatGlowEl) return;
+    updateBeatGlowVisibility();
     beatGlowLevel = Math.max(beatGlowTarget, beatGlowLevel * 0.9);
     beatGlowTarget *= 0.75;
     beatGlowEl.style.setProperty('--level', beatGlowLevel.toFixed(3));
@@ -2027,9 +2039,39 @@ function updateAlbumAccent(url) {
 }
 
 // --- Lyric styles ---
+const LYRIC_STYLE_DESCRIPTIONS = {
+    classic: 'Scrolling list; the current line is larger and lit, and stays centred.',
+    kinetic: 'Each word pops in with a bounce as it is sung; finished lines drift up and fade.',
+    minimal: 'Only the current line, large and centred. Great as a tiny overlay or for streaming.',
+    fisheye: 'Like a lens: the current line is biggest, nearby lines smaller, far lines fade away.',
+    typewriter: 'The current line types out word by word as it is sung.'
+};
 function applyLyricStyle() {
-    if (lyricsTextEl) lyricsTextEl.className = `style-${currentConfig.lyric_style || 'classic'}`;
+    const style = currentConfig.lyric_style || 'classic';
+    if (lyricsTextEl) lyricsTextEl.className = `style-${style}`;
+    const desc = document.getElementById('lyric-style-desc');
+    if (desc) desc.textContent = LYRIC_STYLE_DESCRIPTIONS[style] || '';
 }
+
+// Glow strength and background intensity sliders (10-100%)
+function applyStrengths() {
+    const root = document.documentElement.style;
+    root.setProperty('--glow-strength', String((currentConfig.glow_strength || 70) / 100));
+    root.setProperty('--backdrop-strength', String((currentConfig.backdrop_strength || 70) / 100));
+    [['glow-strength', currentConfig.glow_strength], ['backdrop-strength', currentConfig.backdrop_strength]].forEach(([id, v]) => {
+        const slider = document.getElementById(`${id}-slider`);
+        const label = document.getElementById(`${id}-val`);
+        if (slider) slider.value = v;
+        if (label) label.innerText = `${v}%`;
+    });
+}
+[['glow-strength-slider', 'glow_strength'], ['backdrop-strength-slider', 'backdrop_strength']].forEach(([id, key]) => {
+    const slider = document.getElementById(id);
+    if (!slider) return;
+    slider.addEventListener('mousedown', (e) => e.stopPropagation());
+    slider.addEventListener('input', (e) => { currentConfig[key] = parseInt(e.target.value, 10); applyStrengths(); });
+    slider.addEventListener('change', saveConfig);
+});
 
 // --- Display picker ---
 let knownDisplays = [];

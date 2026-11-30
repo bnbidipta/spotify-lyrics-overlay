@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
   "applicationId": "app.overtone",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "applicationName": "Overtone",
   "description": "Overtone",
   "author": "Bidipta Nandan",

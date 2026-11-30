@@ -1,6 +1,6 @@
 {
   "name": "overtone",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "description": "Overtone - floating synced lyrics for Spotify",
   "scripts": {
     "build": "neu build"

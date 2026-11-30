@@ -3,6 +3,8 @@
     --font-size: 10px;
     --active-scale: 1;
     --accent: 34, 229, 109; /* r, g, b: Spotify-style green; replaced by album colour when enabled */
+    --glow-strength: 0.7;     /* Settings: Glow Strength (0.1 - 1) */
+    --backdrop-strength: 0.7; /* Settings: Background Intensity (0.1 - 1) */
 }
 
 html, body {
@@ -29,7 +31,8 @@ html, body {
     background: rgba(18, 18, 18, 0.6);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(var(--accent), 0.35);
+    transition: border-color 0.8s ease;
     border-radius: 16px;
     box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
     width: 100%;
@@ -50,8 +53,8 @@ html, body {
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-    filter: blur(52px) saturate(200%) brightness(0.65);
-    -webkit-filter: blur(52px) saturate(200%) brightness(0.65);
+    filter: blur(52px) saturate(220%) brightness(0.8);
+    -webkit-filter: blur(52px) saturate(220%) brightness(0.8);
     opacity: 0;
     transition: opacity 1.2s ease, background-image 1.2s ease;
     transform: scale(1.15);
@@ -59,10 +62,9 @@ html, body {
 }
 
 #ambient-backdrop.active {
-    opacity: 0.45;
+    opacity: calc(0.35 + 0.55 * var(--backdrop-strength));
 }
 
-#lyrics-container.theme-amoled #ambient-backdrop,
 #lyrics-container.theme-transparent #ambient-backdrop {
     display: none !important;
 }
@@ -199,11 +201,11 @@ html, body {
 }
 
 .lyric-line.active {
-    color: #22e56d;
+    color: rgb(var(--accent));
     opacity: 1;
     transform: scale(var(--active-scale));
     font-weight: 700;
-    text-shadow: 0 0 18px rgba(34, 229, 109, 0.7), 0 0 35px rgba(34, 229, 109, 0.35), 0 2px 5px rgba(0, 0, 0, 0.9);
+    text-shadow: 0 0 18px rgba(var(--accent), 0.7), 0 0 35px rgba(var(--accent), 0.35), 0 2px 5px rgba(0, 0, 0, 0.9);
 }
 
 /* Click-to-Seek Interactive Lyrics */
@@ -221,8 +223,8 @@ html, body {
 }
 
 .lyric-line.active[data-time]:hover {
-    color: #22e56d;
-    background: rgba(34, 229, 109, 0.12);
+    color: rgb(var(--accent));
+    background: rgba(var(--accent), 0.12);
     transform: scale(var(--active-scale));
 }
 
@@ -231,7 +233,7 @@ html, body {
 }
 
 @keyframes seekFlash {
-    0% { background: rgba(34, 229, 109, 0.35); transform: scale(1.06); }
+    0% { background: rgba(var(--accent), 0.35); transform: scale(1.06); }
     100% { background: transparent; transform: scale(var(--active-scale, 1.2)); }
 }
 
@@ -283,9 +285,9 @@ html, body {
 }
 
 .nudge-btn:hover {
-    background: rgba(29, 185, 84, 0.25);
-    border-color: rgba(29, 185, 84, 0.5);
-    color: #22e56d;
+    background: rgba(var(--accent), 0.25);
+    border-color: rgba(var(--accent), 0.5);
+    color: rgb(var(--accent));
     transform: scale(1.05);
 }
 
@@ -420,9 +422,9 @@ html, body {
 }
 
 .media-btn.like-btn.liked .heart-icon {
-    fill: #1DB954;
-    stroke: #1DB954;
-    filter: drop-shadow(0 0 6px rgba(29, 185, 84, 0.7));
+    fill: rgb(var(--accent));
+    stroke: rgb(var(--accent));
+    filter: drop-shadow(0 0 6px rgba(var(--accent), 0.7));
     transform: scale(1.12);
 }
 
@@ -445,10 +447,10 @@ html, body {
 }
 
 .media-btn.translate-badge.active {
-    background: #1DB954;
-    border-color: #1DB954;
+    background: rgb(var(--accent));
+    border-color: rgb(var(--accent));
     color: #000000;
-    box-shadow: 0 0 8px rgba(29, 185, 84, 0.6);
+    box-shadow: 0 0 8px rgba(var(--accent), 0.6);
 }
 
 /* Progress bar */
@@ -466,10 +468,10 @@ html, body {
 #progress-bar {
     height: 100%;
     width: 0%;
-    background: #1DB954;
+    background: rgb(var(--accent));
     border-radius: 2px;
     transition: width 0.1s linear;
-    box-shadow: 0 0 8px rgba(29, 185, 84, 0.6);
+    box-shadow: 0 0 8px rgba(var(--accent), 0.6);
 }
 
 /* Settings Modal Overlay */
@@ -521,7 +523,7 @@ html, body {
 }
 
 .settings-close-btn {
-    background: #1DB954;
+    background: rgb(var(--accent));
     color: #000000;
     border: none;
     padding: 4px 14px;
@@ -534,13 +536,13 @@ html, body {
     display: flex;
     align-items: center;
     gap: 4px;
-    box-shadow: 0 2px 8px rgba(29, 185, 84, 0.35);
+    box-shadow: 0 2px 8px rgba(var(--accent), 0.35);
 }
 
 .settings-close-btn:hover {
-    background: #1ed760;
+    background: rgb(var(--accent));
     transform: scale(1.05);
-    box-shadow: 0 3px 12px rgba(29, 185, 84, 0.5);
+    box-shadow: 0 3px 12px rgba(var(--accent), 0.5);
 }
 
 .settings-close-btn:active {
@@ -594,7 +596,7 @@ html, body {
     -webkit-appearance: none;
     width: 12px;
     height: 12px;
-    background: #1DB954;
+    background: rgb(var(--accent));
     border-radius: 50%;
     cursor: pointer;
     box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
@@ -602,7 +604,7 @@ html, body {
 }
 
 .slider-group input[type="range"]::-webkit-slider-thumb:hover {
-    background: #1ed760;
+    background: rgb(var(--accent));
 }
 
 /* Theme Tokens with High Brightness */
@@ -616,8 +618,8 @@ html, body {
     color: rgba(255, 255, 255, 0.75);
 }
 #lyrics-container.theme-dark .lyric-line.active {
-    color: #22e56d;
-    text-shadow: 0 0 18px rgba(34, 229, 109, 0.75), 0 0 36px rgba(34, 229, 109, 0.4), 0 2px 5px rgba(0, 0, 0, 0.9);
+    color: rgb(var(--accent));
+    text-shadow: 0 0 18px rgba(var(--accent), 0.75), 0 0 36px rgba(var(--accent), 0.4), 0 2px 5px rgba(0, 0, 0, 0.9);
 }
 
 #lyrics-container.theme-amoled {
@@ -630,8 +632,8 @@ html, body {
     color: rgba(255, 255, 255, 0.70);
 }
 #lyrics-container.theme-amoled .lyric-line.active {
-    color: #1ed760;
-    text-shadow: 0 0 20px rgba(30, 215, 96, 0.85);
+    color: rgb(var(--accent));
+    text-shadow: 0 0 20px rgba(var(--accent), 0.85);
 }
 
 #lyrics-container.theme-light {
@@ -671,8 +673,8 @@ html, body {
     text-shadow: 0 2px 6px rgba(0, 0, 0, 1), 0 0 12px rgba(0, 0, 0, 0.9);
 }
 #lyrics-container.theme-transparent .lyric-line.active {
-    color: #22e56d;
-    text-shadow: 0 0 20px rgba(0, 0, 0, 1), 0 0 15px rgba(34, 229, 109, 0.9);
+    color: rgb(var(--accent));
+    text-shadow: 0 0 20px rgba(0, 0, 0, 1), 0 0 15px rgba(var(--accent), 0.9);
 }
 
 /* Expanded Settings Panel inputs styling */
@@ -785,14 +787,14 @@ html, body {
 }
 
 .order-btn:hover {
-    color: #1DB954;
+    color: rgb(var(--accent));
 }
 
 #lyrics-container.theme-light .order-btn {
     color: rgba(0, 0, 0, 0.5);
 }
 #lyrics-container.theme-light .order-btn:hover {
-    color: #1DB954;
+    color: rgb(var(--accent));
 }
 
 /* Update Banner */
@@ -800,7 +802,7 @@ html, body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: rgba(29, 185, 84, 0.9);
+    background: rgba(var(--accent), 0.9);
     color: white;
     font-size: 11px;
     font-weight: 600;
@@ -821,7 +823,7 @@ html, body {
 
 #update-banner .link-btn {
     background: white;
-    color: #1DB954;
+    color: rgb(var(--accent));
     border: none;
     padding: 3px 8px;
     border-radius: 12px;
@@ -854,12 +856,12 @@ html, body {
 }
 
 #lyrics-container.theme-light #update-banner {
-    background: #1DB954;
+    background: rgb(var(--accent));
     color: white;
 }
 #lyrics-container.theme-light #update-banner .link-btn {
     background: white;
-    color: #1DB954;
+    color: rgb(var(--accent));
 }
 
 /* Opt-in and disclaimer styling */
@@ -880,7 +882,7 @@ html, body {
 
 .checkbox-label input {
     cursor: pointer;
-    accent-color: #1DB954;
+    accent-color: rgb(var(--accent));
     margin: 0;
 }
 
@@ -934,14 +936,14 @@ html, body {
 #progress-bar {
     width: 0%;
     height: 100%;
-    background: #1DB954;
+    background: rgb(var(--accent));
     transition: width 0.2s linear;
 }
 
 /* Control dividers and highlights */
 #translate-btn.active {
-    color: #1DB954;
-    text-shadow: 0 0 6px rgba(29, 185, 84, 0.5);
+    color: rgb(var(--accent));
+    text-shadow: 0 0 6px rgba(var(--accent), 0.5);
 }
 
 /* Lyric Translations */
@@ -970,7 +972,7 @@ html, body {
     opacity: 1;
     color: #ffffff;
     font-weight: 700;
-    text-shadow: 0 0 14px #22e56d, 0 0 28px rgba(34, 229, 109, 0.9), 0 0 42px rgba(34, 229, 109, 0.5);
+    text-shadow: 0 0 14px rgb(var(--accent)), 0 0 28px rgba(var(--accent), 0.9), 0 0 42px rgba(var(--accent), 0.5);
 }
 
 #lyrics-container.theme-light #progress-container {
@@ -1029,8 +1031,8 @@ html, body {
 }
 
 #manual-search-input:focus {
-    border-color: rgba(29, 185, 84, 0.6);
-    box-shadow: 0 0 0 2px rgba(29, 185, 84, 0.15);
+    border-color: rgba(var(--accent), 0.6);
+    box-shadow: 0 0 0 2px rgba(var(--accent), 0.15);
 }
 
 #manual-search-input::placeholder {
@@ -1043,7 +1045,7 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #1DB954;
+    background: rgb(var(--accent));
     border: none;
     border-radius: 8px;
     cursor: pointer;
@@ -1053,7 +1055,7 @@ html, body {
 }
 
 #manual-search-btn:hover {
-    background: #1ed760;
+    background: rgb(var(--accent));
     transform: scale(1.05);
 }
 
@@ -1078,9 +1080,9 @@ html, body {
 }
 
 .paste-lrc-button:hover {
-    border-color: rgba(29, 185, 84, 0.5);
+    border-color: rgba(var(--accent), 0.5);
     color: rgba(255, 255, 255, 0.85);
-    background: rgba(29, 185, 84, 0.08);
+    background: rgba(var(--accent), 0.08);
 }
 
 #lrc-paste-area {
@@ -1102,7 +1104,7 @@ html, body {
 }
 
 #lrc-paste-area:focus {
-    border-color: rgba(29, 185, 84, 0.5);
+    border-color: rgba(var(--accent), 0.5);
 }
 
 #lrc-paste-area::placeholder {
@@ -1127,12 +1129,12 @@ html, body {
 }
 
 .lrc-action-btn.apply {
-    background: #1DB954;
+    background: rgb(var(--accent));
     color: #fff;
 }
 
 .lrc-action-btn.apply:hover {
-    background: #1ed760;
+    background: rgb(var(--accent));
     transform: scale(1.03);
 }
 
@@ -1198,20 +1200,20 @@ html, body {
     background: rgba(0, 0, 0, 0.3);
     padding: 6px 10px;
     border-radius: 6px;
-    border: 1px solid rgba(29, 185, 84, 0.3);
+    border: 1px solid rgba(var(--accent), 0.3);
     font-size: 11px;
 }
 
 #obs-url-text {
     font-family: monospace;
-    color: #1DB954;
+    color: rgb(var(--accent));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .obs-copy-btn {
-    background: #1DB954;
+    background: rgb(var(--accent));
     color: white;
     border: none;
     padding: 4px 8px;
@@ -1224,7 +1226,7 @@ html, body {
 }
 
 .obs-copy-btn:hover {
-    background: #1ed760;
+    background: rgb(var(--accent));
     transform: scale(1.04);
 }
 
@@ -1330,9 +1332,9 @@ html, body {
 
 .shortcut-btn {
     display: inline-block;
-    background: rgba(29, 185, 84, 0.15);
-    color: #1DB954;
-    border: 1px solid rgba(29, 185, 84, 0.3);
+    background: rgba(var(--accent), 0.15);
+    color: rgb(var(--accent));
+    border: 1px solid rgba(var(--accent), 0.3);
     padding: 7px 16px;
     border-radius: 8px;
     font-size: 11px;
@@ -1345,7 +1347,7 @@ html, body {
 }
 
 .shortcut-btn:hover {
-    background: rgba(29, 185, 84, 0.25);
+    background: rgba(var(--accent), 0.25);
     transform: scale(1.02);
 }
 
@@ -1362,7 +1364,7 @@ html, body {
 }
 
 .shortcuts-feedback.success {
-    color: #1DB954;
+    color: rgb(var(--accent));
 }
 
 .shortcuts-feedback.error {
@@ -1379,7 +1381,7 @@ html, body {
     transform: translateX(-50%) translateY(0);
     background: rgba(18, 18, 18, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), 0 0 12px rgba(34, 229, 109, 0.2);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), 0 0 12px rgba(var(--accent), 0.2);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     color: #ffffff;
@@ -1405,16 +1407,6 @@ html, body {
 
 
 
-/* ─── Album-cover colours (Settings: Match lyric colours to album) ─── */
-#lyrics-container[data-album-colors="on"] .lyric-line.active {
-    color: rgb(var(--accent));
-    text-shadow: 0 0 18px rgba(var(--accent), 0.7), 0 0 35px rgba(var(--accent), 0.35), 0 2px 5px rgba(0, 0, 0, 0.9);
-}
-#lyrics-container[data-album-colors="on"] .lyric-line.active .word.active {
-    color: #ffffff;
-    text-shadow: 0 0 14px rgb(var(--accent)), 0 0 28px rgba(var(--accent), 0.9), 0 0 42px rgba(var(--accent), 0.5);
-}
-
 /* ─── In-window beat glow: lights the app window's own edges only ─── */
 #beat-glow {
     position: absolute;
@@ -1423,11 +1415,13 @@ html, body {
     pointer-events: none;
     z-index: 0;
     opacity: 0;
-    transition: opacity 0.4s ease;
+    transition: opacity 0.6s ease;
     --level: 0;
+    --g: calc(var(--level) * var(--glow-strength));
     box-shadow:
-        inset 0 0 calc(6px + 26px * var(--level)) calc(1px + 5px * var(--level)) rgba(var(--accent), calc(0.25 + 0.6 * var(--level))),
-        inset 0 0 2px 1px rgba(var(--accent), calc(0.35 + 0.5 * var(--level)));
+        inset 0 0 0 calc(1px + 3px * var(--g)) rgba(var(--accent), calc(0.35 + 0.65 * var(--g))),
+        inset 0 0 calc(10px + 60px * var(--g)) calc(2px + 14px * var(--g)) rgba(var(--accent), calc(0.2 + 0.7 * var(--g))),
+        inset 0 0 calc(40px + 140px * var(--g)) 0 rgba(var(--accent), calc(0.25 * var(--g)));
 }
 #beat-glow.on { opacity: 1; }
 

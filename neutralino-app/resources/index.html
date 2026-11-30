@@ -127,6 +127,7 @@
                         <option value="fisheye">Fisheye</option>
                         <option value="typewriter">Typewriter</option>
                     </select>
+                    <div id="lyric-style-desc" class="custom-client-hint"></div>
                 </div>
                 <div class="slider-group">
                     <label>Display:</label>
@@ -137,15 +138,23 @@
                         <input type="checkbox" id="ambient-glow-optin" checked> Dynamic Album Art Glow
                     </label>
                 </div>
+                <div class="slider-group">
+                    <label>Background Intensity: <span id="backdrop-strength-val">70%</span></label>
+                    <input type="range" id="backdrop-strength-slider" min="10" max="100" value="70">
+                </div>
                 <div class="opt-in-group">
-                    <label class="checkbox-label" title="Colour the active lyric line with the album cover's colour">
-                        <input type="checkbox" id="album-colors-optin"> Match Lyric Colours to Album
+                    <label class="checkbox-label" title="Use the album cover's colour for lyrics, glow, border and controls">
+                        <input type="checkbox" id="album-colors-optin" checked> Match Colours to Album
                     </label>
                 </div>
                 <div class="opt-in-group">
                     <label class="checkbox-label" title="Glow the edges of this window in time with the music. Listens to your PC's audio output; no microphone, nothing recorded.">
-                        <input type="checkbox" id="beat-glow-optin"> Beat-Synced Edge Glow
+                        <input type="checkbox" id="beat-glow-optin" checked> Beat-Synced Edge Glow
                     </label>
+                </div>
+                <div class="slider-group">
+                    <label>Glow Strength: <span id="glow-strength-val">70%</span></label>
+                    <input type="range" id="glow-strength-slider" min="10" max="100" value="70">
                 </div>
                 <div class="opt-in-group">
                     <label class="checkbox-label" title="Stop the screen from sleeping while music is playing">
