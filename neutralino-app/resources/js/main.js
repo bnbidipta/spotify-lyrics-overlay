@@ -1980,6 +1980,9 @@ function updateAlbumAccent(url) {
             let r = best.r / best.score, g = best.g / best.score, b = best.b / best.score;
             const lift = 220 / Math.max(r, g, b, 1); // keep it bright enough to read over the dark glass
             if (lift > 1) { r *= lift; g *= lift; b *= lift; }
+            // Dark hues (deep blue, purple) still read poorly over a tinted backdrop: mix toward white up to ~60% luminance
+            const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+            if (lum < 0.6) { const t = (0.6 - lum) / (1 - lum); r += (255 - r) * t; g += (255 - g) * t; b += (255 - b) * t; }
             document.documentElement.style.setProperty('--accent', `${Math.round(Math.min(255, r))}, ${Math.round(Math.min(255, g))}, ${Math.round(Math.min(255, b))}`);
         } catch (e) {
             document.documentElement.style.removeProperty('--accent');
@@ -2187,7 +2190,7 @@ function renderLyrics(parsedLines) {
             const cls = realWords ? 'word' : 'word est';
             el.innerHTML = words.map(w => `<span class="${cls}" data-time="${w.time}">${escapeHtml(w.text)}</span>`).join(' ');
         } else {
-            el.innerText = line.text || ' ';
+            el.innerText = line.text || (line.time !== -1 ? '\u266A' : ' '); // timed empty line = instrumental break
         }
 
         if (isTranslationActive && line.translation) {
@@ -2288,6 +2291,18 @@ function startLyricsSyncLoop() {
     animationFrameId = requestAnimationFrame(update);
 }
 
+// Single-line styles (Minimal, Kinetic, Fisheye) show the line big; shrink a long one until it fits the window
+function fitSingleLine(el) {
+    el.style.transition = 'none'; // .lyric-line transitions "all": measure the final size, not a mid-animation one
+    el.style.fontSize = '';
+    if (!lyricsTextEl.classList.contains('single-line') || lyricsTextEl.classList.contains('untimed')) { el.style.transition = ''; return; }
+    const room = lyricsTextEl.clientHeight - 16;
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollHeight > room && size > 11) { size -= 1; el.style.fontSize = `${size}px`; }
+    void el.offsetHeight; // commit the size before transitions come back
+    el.style.transition = '';
+}
+
 function centerLyricLine(el) {
     const listRect = lyricsTextEl.getBoundingClientRect();
     const elRect = el.getBoundingClientRect();
@@ -2322,6 +2337,7 @@ function highlightActiveLyric(currentProgress) {
             const activeEl = document.getElementById(`line-${activeIndex}`);
             if (activeEl) {
                 activeEl.classList.add('active');
+                fitSingleLine(activeEl);
                 // Only auto-scroll if user hasn't manually scrolled in the last 3 seconds
                 if (Date.now() - lastUserScrollTime > 3000) {
                     // Scroll only the lyrics list. scrollIntoView would also scroll the overflow:hidden
