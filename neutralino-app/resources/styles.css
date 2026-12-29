@@ -1234,60 +1234,13 @@ html, body {
     transform: scale(0.96);
 }
 
-/* ─── Telemetry & Sponsor Styles ─── */
-.sponsor-group {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
 
-.sponsor-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.9);
-}
 
-.sponsor-buttons {
-    display: flex;
-    gap: 8px;
-}
 
-.sponsor-btn {
-    flex: 1;
-    padding: 7px 10px;
-    border: none;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.15s, background 0.2s;
-    text-shadow: none;
-}
 
-.sponsor-btn.github {
-    background: rgba(234, 76, 137, 0.15);
-    color: #ea4c89;
-    border: 1px solid rgba(234, 76, 137, 0.3);
-}
 
-.sponsor-btn.github:hover {
-    background: rgba(234, 76, 137, 0.25);
-    transform: scale(1.02);
-}
 
-.sponsor-btn.bmac {
-    background: rgba(255, 221, 0, 0.15);
-    color: #ffdd00;
-    border: 1px solid rgba(255, 221, 0, 0.3);
-}
 
-.sponsor-btn.bmac:hover {
-    background: rgba(255, 221, 0, 0.25);
-    transform: scale(1.02);
-}
 
 /* ─── Spotify Custom Client ID & Account Styles ─── */
 .custom-client-group {
@@ -1325,51 +1278,12 @@ html, body {
 }
 
 /* Shortcuts & Watcher UI */
-.shortcuts-group {
-    margin-top: 12px;
-    text-align: center;
-}
 
-.shortcut-btn {
-    display: inline-block;
-    background: rgba(var(--accent), 0.15);
-    color: rgb(var(--accent));
-    border: 1px solid rgba(var(--accent), 0.3);
-    padding: 7px 16px;
-    border-radius: 8px;
-    font-size: 11px;
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.2s;
-    width: 100%;
-    box-sizing: border-box;
-}
 
-.shortcut-btn:hover {
-    background: rgba(var(--accent), 0.25);
-    transform: scale(1.02);
-}
 
-.shortcut-btn:active {
-    transform: scale(0.98);
-}
 
-.shortcuts-feedback {
-    display: block;
-    margin-top: 6px;
-    font-size: 10px;
-    font-weight: 500;
-    min-height: 14px;
-}
 
-.shortcuts-feedback.success {
-    color: rgb(var(--accent));
-}
 
-.shortcuts-feedback.error {
-    color: #ff4b4b;
-}
 
 
 
@@ -1425,35 +1339,40 @@ html, body {
 }
 #beat-glow.on { opacity: 1; }
 
-/* ─── Lyric styles (Settings: Lyric style) ─── */
-/* Kinetic: active words pop in with a bounce; finished lines drift up and fade */
-#lyrics-text.style-kinetic .lyric-line { transform: scale(0.9) translateY(4px); opacity: 0.55; }
-#lyrics-text.style-kinetic .lyric-line.past { transform: scale(0.85) translateY(-6px); opacity: 0.3; }
-#lyrics-text.style-kinetic .lyric-line.active { opacity: 1; transform: scale(var(--active-scale)) translateY(0); }
-#lyrics-text.style-kinetic .lyric-line.active .word { display: inline-block; opacity: 0.4; transform: translateY(6px) scale(0.9); transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s; }
-#lyrics-text.style-kinetic .lyric-line.active .word.active { opacity: 1; transform: translateY(0) scale(1.08); }
+/* ─── Lyric styles (Settings: Lyric style) ───
+   Timed lines always carry .word spans; .est marks estimated (not provider) word timing.
+   .untimed (lyrics without timestamps) falls back to the plain Classic list for every style. */
+.lyric-line .word.est { opacity: 1; transition: none; }
+.lyric-line.active .word.est.active { color: inherit; text-shadow: inherit; font-weight: inherit; }
 
-/* Minimal: only the current line, large and centred */
-#lyrics-text.style-minimal { justify-content: center; mask-image: none; -webkit-mask-image: none; }
-#lyrics-text.style-minimal .lyric-line:not(.active) { display: none; }
-#lyrics-text.style-minimal .lyric-line.active { font-size: calc(var(--font-size) * 1.6); transform: none; }
+/* Kinetic: each word pops in with a bounce as it is sung; finished lines drift up and fade */
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line { transform: scale(0.9) translateY(4px); opacity: 0.5; }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line.past { transform: scale(0.82) translateY(-8px); opacity: 0.25; }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line.active { opacity: 1; transform: scale(var(--active-scale)) translateY(0); }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line.active .word { display: inline-block; opacity: 0.3; transform: translateY(8px) scale(0.85); transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s; }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line.active .word.active { opacity: 1; transform: translateY(0) scale(1.06); }
 
-/* Fisheye: lines magnify near the active line and shrink away from it */
-#lyrics-text.style-fisheye .lyric-line { transform: scale(0.72); opacity: 0.25; }
-#lyrics-text.style-fisheye .lyric-line.near-2 { transform: scale(0.86); opacity: 0.5; }
-#lyrics-text.style-fisheye .lyric-line.near-1 { transform: scale(1.02); opacity: 0.8; }
-#lyrics-text.style-fisheye .lyric-line.active { transform: scale(calc(var(--active-scale) * 1.15)); opacity: 1; }
+/* Minimal: only the current line, large and centred; the first line waits, dimmed, through the intro */
+#lyrics-text.style-minimal:not(.untimed) { justify-content: center; mask-image: none; -webkit-mask-image: none; }
+#lyrics-text.style-minimal:not(.untimed) .lyric-line { display: none; font-size: calc(var(--font-size) * 1.6); transform: none; }
+#lyrics-text.style-minimal:not(.untimed) .lyric-line.active { display: block; }
+#lyrics-text.style-minimal:not(.untimed):not(:has(.lyric-line.active)) .lyric-line:first-child { display: block; opacity: 0.45; }
 
-/* Typewriter: the active line types out; with word timing each word appears as it is sung */
-#lyrics-text.style-typewriter .lyric-line:not(.active):not(.past) { opacity: 0.25; }
-#lyrics-text.style-typewriter .lyric-line.active .word { opacity: 0; transition: none; }
-#lyrics-text.style-typewriter .lyric-line.active .word.active { opacity: 1; animation: typeIn 0.18s steps(6, end); }
-#lyrics-text.style-typewriter .lyric-line.active:not(:has(.word)) { animation: typeLine 1.2s steps(30, end); clip-path: inset(0 0 0 0); }
+/* Fisheye: like a lens, the current line is biggest, neighbours smaller, far lines fade out */
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line { transform: scale(0.7); opacity: 0.2; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line.near-2 { transform: scale(0.85); opacity: 0.45; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line.near-1 { transform: scale(1); opacity: 0.75; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line.active { transform: scale(calc(var(--active-scale) * 1.2)); opacity: 1; }
+
+/* Typewriter: the current line types out word by word; sung words stay, upcoming lines wait faintly */
+#lyrics-text.style-typewriter:not(.untimed) .lyric-line:not(.active):not(.past) { opacity: 0.2; }
+#lyrics-text.style-typewriter:not(.untimed) .lyric-line.active .word { opacity: 0; transition: none; }
+#lyrics-text.style-typewriter:not(.untimed) .lyric-line.active .word.active { opacity: 1; animation: typeIn 0.2s steps(6, end); }
 @keyframes typeIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes typeLine { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 
+/* Reduced motion calms the default list; an animated style the user picked keeps its motion */
 @media (prefers-reduced-motion: reduce) {
-    #lyrics-text .lyric-line, #lyrics-text .lyric-line .word { transition: none !important; animation: none !important; }
+    #lyrics-text.style-classic .lyric-line, #lyrics-text.style-classic .lyric-line .word, #lyrics-text.untimed .lyric-line { transition: none !important; animation: none !important; }
 }
 
 /* Whole top bar and the song title are drag regions */
@@ -1478,3 +1397,15 @@ html, body {
 #window-controls .close-btn { font-size: 18px; }
 #window-controls .close-btn:hover { background: rgba(255, 70, 70, 0.6); }
 #lyrics-container.theme-light #window-controls { background: rgba(255, 255, 255, 0.7); }
+
+/* Settings section headings */
+.settings-heading {
+    margin: 24px 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgb(var(--accent));
+    text-align: left;
+}
+.settings-heading:first-child { margin-top: 4px; }

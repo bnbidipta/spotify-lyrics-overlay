@@ -1,8 +1,8 @@
 // Overtone media agent: long-running helper started by Overtone (os.spawnProcess).
 //  - stdout: one JSON object per line
-//      {"type":"state", ...}  now-playing from Windows media controls (any player, no login)
+//      {"type":"state", ...}  now-playing of the Spotify desktop app via Windows media controls (no login)
 //      {"type":"level","v":0.42,"beat":1}  system-audio loudness (+ beat flag) while beat capture is on
-//  - stdin: commands, one per line: play | pause | toggle | next | prev | seek <ms> | beat on|off | awake on|off
+//  - stdin: commands, one per line: play | pause | toggle | next | prev | seek <ms> | beat on|off | awake on|off | refresh
 //  - exits when the parent (Overtone) exits (-ParentPid) or stdin closes.
 // Built with the stock .NET Framework csc against the WinRT metadata shipped in C:\Windows\System32\WinMetadata.
 using System;
@@ -19,6 +19,9 @@ class MediaAgent {
     static GlobalSystemMediaTransportControlsSessionManager manager;
     static volatile bool beatOn = false;
     static volatile bool awakeWanted = false;
+    static volatile bool refreshWanted = false; // "refresh": resend full state incl. cover on the next tick
+    // Players whose Windows media session Overtone follows (matched against SourceAppUserModelId). Widen here to support more.
+    static readonly string[] AllowedApps = { "Spotify" };
     static readonly System.Collections.Concurrent.ConcurrentQueue<string> Commands = new System.Collections.Concurrent.ConcurrentQueue<string>();
 
     static void Main(string[] args) {
@@ -50,13 +53,16 @@ class MediaAgent {
         catch (Exception ex) { Emit("{\"type\":\"error\",\"message\":" + Json(ex.Message) + "}"); return; }
         Emit("{\"type\":\"ready\"}");
 
-        string lastKey = null, lastArtKey = null;
+        string lastKey = null, lastArtKey = null, lastArtData = null;
+        bool artPending = false;
+        DateTime artDeadline = DateTime.MinValue, nextArtTry = DateTime.MinValue;
         bool lastAwake = false;
         DateTime lastHeartbeat = DateTime.MinValue;
 
         while (true) {
             string cmd;
             while (Commands.TryDequeue(out cmd)) HandleCommand(cmd);
+            if (refreshWanted) { refreshWanted = false; lastKey = null; lastArtKey = null; lastArtData = null; }
 
             bool awakeNow = false;
             try {
@@ -82,9 +88,22 @@ class MediaAgent {
                     string key = trackKey + "|" + playing + "|" + Math.Round(tl.Position.TotalMilliseconds) + "|" + tl.LastUpdatedTime.Ticks;
                     bool heartbeat = (DateTime.UtcNow - lastHeartbeat).TotalSeconds >= 5;
 
-                    if (key != lastKey || heartbeat) {
-                        string art = null;
-                        if (trackKey != lastArtKey) { art = ReadThumbnail(props); lastArtKey = trackKey; }
+                    // Spotify publishes the new cover a moment after the new title, so retry for up to 5s
+                    // until the thumbnail differs from the previous track's (or time runs out).
+                    DateTime now = DateTime.UtcNow;
+                    if (trackKey != lastArtKey) { lastArtKey = trackKey; artPending = true; artDeadline = now.AddSeconds(5); nextArtTry = now; }
+                    string art = null;
+                    if (artPending && now >= nextArtTry) {
+                        nextArtTry = now.AddMilliseconds(500);
+                        string a = ReadThumbnail(props);
+                        if ((a != null && a != lastArtData) || now >= artDeadline) {
+                            art = a ?? "";
+                            if (a != null) lastArtData = a;
+                            artPending = false;
+                        }
+                    }
+
+                    if (key != lastKey || heartbeat || art != null) {
                         var sb = new StringBuilder();
                         sb.Append("{\"type\":\"state\",\"active\":true");
                         sb.Append(",\"app\":").Append(Json(s.SourceAppUserModelId));
@@ -115,16 +134,23 @@ class MediaAgent {
         }
     }
 
-    // Prefer a session that is actually playing (e.g. Spotify over a paused browser tab); else the system's current one.
+    static bool Allowed(GlobalSystemMediaTransportControlsSession s) {
+        string id = s.SourceAppUserModelId ?? "";
+        foreach (string app in AllowedApps) if (id.IndexOf(app, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        return false;
+    }
+
+    // Among allowed players, prefer one that is actually playing; else the first one open (paused).
     static GlobalSystemMediaTransportControlsSession PickSession() {
-        var current = manager.GetCurrentSession();
-        if (current != null && current.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return current;
+        GlobalSystemMediaTransportControlsSession paused = null;
         foreach (var s in manager.GetSessions()) {
             try {
+                if (!Allowed(s)) continue;
                 if (s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return s;
+                if (paused == null) paused = s;
             } catch { }
         }
-        return current;
+        return paused;
     }
 
     static void HandleCommand(string cmd) {
@@ -133,6 +159,7 @@ class MediaAgent {
         switch (p[0]) {
             case "beat": beatOn = p.Length > 1 && p[1] == "on"; return;
             case "awake": awakeWanted = p.Length > 1 && p[1] == "on"; return;
+            case "refresh": refreshWanted = true; return;
         }
         bool ok = false;
         string app = null;

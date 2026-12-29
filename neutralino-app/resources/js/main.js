@@ -848,38 +848,19 @@ if (copyObsUrlBtn) {
     });
 }
 
-function setupSponsorListeners() {
-    const githubBtn = document.getElementById('sponsor-github-btn');
-    const bmacBtn = document.getElementById('sponsor-bmac-btn');
-
-    if (githubBtn) {
-        githubBtn.addEventListener('mousedown', (e) => e.stopPropagation());
-        githubBtn.addEventListener('click', () => {
-            Neutralino.os.open('https://github.com/sponsors/bnbidipta');
-        });
-    }
-
-    if (bmacBtn) {
-        bmacBtn.addEventListener('mousedown', (e) => e.stopPropagation());
-        bmacBtn.addEventListener('click', () => {
-            Neutralino.os.open('https://buymeacoffee.com/bnbidipta');
-        });
-    }
-
-}
-setupSponsorListeners();
-
 function setupAccountAndCustomClientListeners() {
     const disconnectBtn = document.getElementById('disconnect-account-btn');
 
     if (disconnectBtn) {
         disconnectBtn.addEventListener('mousedown', (e) => e.stopPropagation());
         disconnectBtn.addEventListener('click', async () => {
-            if (confirm('Disconnect your Spotify account from the overlay?')) {
+            if (confirm('Log out of Spotify? Lyrics will then follow only the Spotify app on this PC.')) {
                 if (playbackPollInterval) clearInterval(playbackPollInterval);
                 if (!mediaAgentActive && animationFrameId) cancelAnimationFrame(animationFrameId);
                 await clearSession();
                 currentSpotifyTrackId = null;
+                clearPlaybackUI();
+                sendAgent('refresh'); // the media agent takes over again for Spotify on this PC
                 showAuthRequired();
             }
         });
@@ -958,45 +939,6 @@ if (spotifyWatcherCheckbox) {
     });
 }
 
-const createShortcutsBtn = document.getElementById('create-shortcuts-btn');
-const shortcutsFeedback = document.getElementById('shortcuts-feedback');
-if (createShortcutsBtn) {
-    createShortcutsBtn.addEventListener('mousedown', (e) => e.stopPropagation());
-    createShortcutsBtn.addEventListener('click', async () => {
-        createShortcutsBtn.disabled = true;
-        createShortcutsBtn.innerText = '⏳ Creating...';
-        if (shortcutsFeedback) {
-            shortcutsFeedback.innerText = '';
-            shortcutsFeedback.className = 'shortcuts-feedback';
-        }
-        try {
-            const cmd = `"${window.NL_PATH}/window_utils.exe" -Action create-shortcuts`;
-            const res = await Neutralino.os.execCommand(cmd);
-            if (res && res.stdOut) {
-                const data = JSON.parse(res.stdOut.trim());
-                if (data && (data.status === 'ok' || data.status === 'success')) {
-                    if (shortcutsFeedback) {
-                        const count = data.shortcuts_created !== undefined ? data.shortcuts_created : (data.created || 0);
-                        shortcutsFeedback.innerText = `✅ Created ${count} shortcut(s)!`;
-                        shortcutsFeedback.className = 'shortcuts-feedback success';
-                    }
-                } else {
-                    throw new Error(data.error || 'Unknown error');
-                }
-            }
-        } catch (e) {
-            if (shortcutsFeedback) {
-                shortcutsFeedback.innerText = '❌ Failed to create shortcuts';
-                shortcutsFeedback.className = 'shortcuts-feedback error';
-            }
-        }
-        createShortcutsBtn.disabled = false;
-        createShortcutsBtn.innerText = '🔗 Create / Update Desktop & Start Shortcuts';
-        setTimeout(() => {
-            if (shortcutsFeedback) shortcutsFeedback.innerText = '';
-        }, 4000);
-    });
-}
 
 // --- Premium overlay control bindings ---
 const prevBtn = document.getElementById('prev-btn');
@@ -1206,7 +1148,7 @@ function updateLikeButtonUI() {
 }
 
 async function pollPlaybackStatusOnce() {
-    if (!accessToken || mediaAgentActive) return;
+    if (!accessToken) return;
     try {
         const response = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
             headers: { 'Authorization': `Bearer ${accessToken}` }
@@ -1590,8 +1532,9 @@ async function performLogin() {
         scheduleProactiveRefresh(expiresAt);
 
         hideAuthRequired();
-        if (mediaAgentActive) { if (lastTrackId) resolveLikeTarget({ trackName: currentTrackName, spotifyId: null }); }
-        else { updateUI('Connecting...', 'Authenticated. Resolving playback...'); startPlaybackMonitoring(); }
+        // Logged in: Spotify's Web API becomes the now-playing source (sees the phone and other devices too)
+        if (!lastTrackId) updateUI('Connecting...', 'Authenticated. Resolving playback...');
+        startPlaybackMonitoring();
     } catch (err) {
         console.error('Login error', err);
         alert('Auth failed: ' + err.message);
@@ -1684,6 +1627,7 @@ function clearPlaybackUI() {
     trackDurationMs = 0;
     progressMsLastPoll = 0;
     updateAmbientBackdrop('');
+    updateAlbumAccent('');
     const headerArt = document.getElementById('header-album-art');
     if (headerArt) headerArt.style.display = 'none';
     const playBtn = document.getElementById('play-btn');
@@ -1696,7 +1640,7 @@ function startPlaybackMonitoring() {
     if (playbackPollInterval) clearInterval(playbackPollInterval);
     startLyricsSyncLoop();
     playbackPollInterval = setInterval(async () => {
-        if (!accessToken || mediaAgentActive) return;
+        if (!accessToken) return;
 
         // Proactive token refresh if within 60s of expiration
         if (currentSession && currentSession.expiresAt && Date.now() > currentSession.expiresAt - 60000) {
@@ -1790,7 +1734,7 @@ function startPlaybackMonitoring() {
     }, 3000);
 }
 
-// Shared now-playing handler: fed by the media agent (default, any player) or the Spotify Web API (fallback)
+// Shared now-playing handler: fed by the Spotify Web API when logged in (any device), else by the media agent (Spotify on this PC)
 let fetchingTrackId = null;
 let currentSpotifyTrackId = null;
 async function applyPlayback(info) {
@@ -1881,11 +1825,13 @@ async function resolveLikeTarget(info) {
     if (currentSpotifyTrackId) checkTrackLikedStatus(currentSpotifyTrackId);
 }
 
-// --- Media agent: Windows media controls (any player, no login) + beat capture + keep-awake ---
+// --- Media agent: Spotify desktop via Windows media controls (no login) + beat capture + keep-awake ---
 let mediaAgent = null;
 let mediaAgentActive = false;
 let mediaAgentBuffer = '';
 let mediaAgentRestarts = 0;
+let agentLocalSpotify = false;   // Spotify desktop app is open on this PC
+let agentLocalPlaying = false;   // ...and playing
 
 async function startMediaAgent() {
     try {
@@ -1933,12 +1879,15 @@ function handleAgentMessage(msg) {
             mediaAgentActive = true;
             mediaAgentRestarts = 0;
             hideAuthRequired();
-            if (!lastTrackId) updateUI('Nothing playing', 'Play a song in Spotify or any player to see lyrics.');
+            if (!lastTrackId) updateUI('Nothing playing', 'Play something in Spotify to see lyrics.');
             sendAgent(`beat ${currentConfig.beat_glow ? 'on' : 'off'}`);
             sendAgent(`awake ${currentConfig.keep_awake ? 'on' : 'off'}`);
             startLyricsSyncLoop();
             break;
         case 'state': {
+            agentLocalSpotify = !!(msg.active && msg.title);
+            agentLocalPlaying = agentLocalSpotify && !!msg.playing;
+            if (accessToken) return; // logged in: the Web API is the source, so phone/Connect playback isn't overridden
             if (!msg.active || !msg.title) {
                 if (lastTrackId) clearPlaybackUI();
                 return;
@@ -1968,8 +1917,14 @@ function handleAgentMessage(msg) {
 }
 
 // Playback controls go through Windows media controls when available (works without Premium/login)
+// Local Spotify is controlled instantly through Windows; playback on another device (phone) needs the Web API.
+function useAgentControls() {
+    if (!mediaAgentActive) return false;
+    if (!accessToken) return true;
+    return agentLocalPlaying || (agentLocalSpotify && !isPlaying);
+}
 async function controlPlayback(agentCmd, spotifyAction, method) {
-    if (mediaAgentActive) sendAgent(agentCmd);
+    if (useAgentControls()) sendAgent(agentCmd);
     else await spotifyControl(spotifyAction, method);
     setTimeout(pollPlaybackStatusOnce, 300);
 }
@@ -2039,22 +1994,27 @@ function updateAlbumAccent(url) {
 }
 
 // --- Lyric styles ---
-const LYRIC_STYLE_DESCRIPTIONS = {
-    classic: 'Scrolling list; the current line is larger and lit, and stays centred.',
-    kinetic: 'Each word pops in with a bounce as it is sung; finished lines drift up and fade.',
-    minimal: 'Only the current line, large and centred. Great as a tiny overlay or for streaming.',
-    fisheye: 'Like a lens: the current line is biggest, nearby lines smaller, far lines fade away.',
-    typewriter: 'The current line types out word by word as it is sung.'
-};
 function applyLyricStyle() {
     const style = currentConfig.lyric_style || 'classic';
-    if (lyricsTextEl) lyricsTextEl.className = `style-${style}`;
-    const desc = document.getElementById('lyric-style-desc');
-    if (desc) desc.textContent = LYRIC_STYLE_DESCRIPTIONS[style] || '';
+    if (!lyricsTextEl) return;
+    [...lyricsTextEl.classList].filter(c => c.startsWith('style-')).forEach(c => lyricsTextEl.classList.remove(c));
+    lyricsTextEl.classList.add(`style-${style}`); // keeps .untimed
 }
 
 // Glow strength and background intensity sliders (10-100%)
+function updateSubSettings() {
+    document.querySelectorAll('.sub-setting[data-depends]').forEach(el => {
+        const box = document.getElementById(el.dataset.depends);
+        el.style.display = box && !box.checked ? 'none' : '';
+    });
+}
+document.querySelectorAll('.sub-setting[data-depends]').forEach(el => {
+    const box = document.getElementById(el.dataset.depends);
+    if (box) box.addEventListener('change', updateSubSettings);
+});
+
 function applyStrengths() {
+    updateSubSettings();
     const root = document.documentElement.style;
     root.setProperty('--glow-strength', String((currentConfig.glow_strength || 70) / 100));
     root.setProperty('--backdrop-strength', String((currentConfig.backdrop_strength || 70) / 100));
@@ -2191,15 +2151,30 @@ function parsePlainLyrics(plainLyrics) {
     return plainLyrics.split('\n').map(l => ({ time: -1, text: l.trim() })).filter(l => l.text);
 }
 
+// Most providers time whole lines only. Spread the words across the line (max ~0.35s each) so the
+// word-level styles (Kinetic, Typewriter) work on every timed song. ponytail: even spacing, not real vocal timing.
+function estimateWordTimes(text, start, next) {
+    const words = text.split(/\s+/).filter(Boolean);
+    const gap = next > start ? (next - start) * 0.9 : Infinity;
+    const step = Math.min(gap, words.length * 350) / Math.max(1, words.length);
+    return words.map((w, i) => ({ text: w, time: Math.round(start + i * step) }));
+}
+
 function renderLyrics(parsedLines) {
     lyricsTextEl.innerHTML = '';
+    lyricsTextEl.classList.toggle('untimed', !parsedLines.some(l => l.time !== -1));
 
     parsedLines.forEach((line, index) => {
         const el = document.createElement('div');
         el.className = 'lyric-line';
-        
-        if (line.words && line.words.length > 0) {
-            el.innerHTML = line.words.map(w => `<span class="word" data-time="${w.time}">${escapeHtml(w.text)}</span>`).join(' ');
+        const nextTimed = parsedLines.slice(index + 1).find(l => l.time !== -1);
+        const realWords = line.words && line.words.length > 0;
+        const words = realWords ? line.words
+            : (line.time !== -1 && line.text) ? estimateWordTimes(line.text, line.time, nextTimed ? nextTimed.time : -1) : null;
+
+        if (words) {
+            const cls = realWords ? 'word' : 'word est';
+            el.innerHTML = words.map(w => `<span class="${cls}" data-time="${w.time}">${escapeHtml(w.text)}</span>`).join(' ');
         } else {
             el.innerText = line.text || ' ';
         }
@@ -2254,7 +2229,7 @@ async function seekToLyricLine(timeMs, el) {
     showToast(`Jumped to ${formatTime(timeMs)}`);
 
     try {
-        if (mediaAgentActive) sendAgent(`seek ${Math.max(0, Math.round(timeMs))}`);
+        if (useAgentControls()) sendAgent(`seek ${Math.max(0, Math.round(timeMs))}`);
         else await spotifyControl(`seek?position_ms=${timeMs}`, 'PUT');
     } catch (err) {
         console.warn('Click-to-seek failed:', err);

@@ -37,12 +37,10 @@ class WindowUtils {
     static void Main(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
         string action = "";
-        string exePath = "";
         int x = 0, y = 0, width = 600, height = 400;
 
         for (int i = 0; i < args.Length; i++) {
             if (args[i] == "-Action" && i + 1 < args.Length) action = args[i + 1];
-            if (args[i] == "-ExePath" && i + 1 < args.Length) exePath = args[i + 1];
             if (args[i] == "-X" && i + 1 < args.Length) int.TryParse(args[i + 1], out x);
             if (args[i] == "-Y" && i + 1 < args.Length) int.TryParse(args[i + 1], out y);
             if (args[i] == "-Width" && i + 1 < args.Length) int.TryParse(args[i + 1], out width);
@@ -65,75 +63,6 @@ class WindowUtils {
                     }
                     Console.WriteLine("{\"autostart\":" + (key.GetValue("Overtone") != null ? "true" : "false") + "}");
                 }
-            } catch (Exception ex) {
-                Console.WriteLine("{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}");
-            }
-            return;
-        }
-
-        if (action == "create-shortcuts") {
-            try {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string targetExe = exePath;
-                if (string.IsNullOrEmpty(targetExe) || !File.Exists(targetExe)) {
-                    string[] candidates = new string[] {
-                        Path.Combine(baseDir, "overtone.exe"),
-                        Path.Combine(baseDir, "neutralino-win_x64.exe")
-                    };
-                    foreach (string c in candidates) {
-                        try {
-                            if (File.Exists(c)) { targetExe = Path.GetFullPath(c); break; }
-                        } catch {}
-                    }
-                }
-
-                if (string.IsNullOrEmpty(targetExe) || !File.Exists(targetExe)) {
-                    Console.WriteLine("{\"error\":\"Target executable not found to create shortcut.\"}");
-                    return;
-                }
-
-                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-                if (shellType == null) {
-                    Console.WriteLine("{\"error\":\"WScript.Shell COM not available\"}");
-                    return;
-                }
-                dynamic shell = Activator.CreateInstance(shellType);
-
-                string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                string startMenuPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs");
-
-                int createdCount = 0;
-                string[] targetFolders = new string[] { desktopPath, startMenuPath };
-                foreach (string folder in targetFolders) {
-                    if (Directory.Exists(folder)) {
-                        try { File.Delete(Path.Combine(folder, "Spotify Lyrics Overlay.lnk")); } catch {} // pre-rename shortcut
-                        string shortcutFile = Path.Combine(folder, "Overtone.lnk");
-                        dynamic shortcut = shell.CreateShortcut(shortcutFile);
-                        shortcut.TargetPath = targetExe;
-                        shortcut.WorkingDirectory = Path.GetDirectoryName(targetExe);
-                        shortcut.Description = "Overtone - floating synced lyrics for Spotify";
-
-                        string iconLocation = targetExe + ",0";
-                        string[] iconCandidates = new string[] {
-                            Path.Combine(baseDir, "appIcon.ico"),
-                            Path.Combine(Path.GetDirectoryName(targetExe), "appIcon.ico"),
-                            Path.Combine(baseDir, "resources\\icons\\appIcon.ico"),
-                            Path.Combine(Path.GetDirectoryName(targetExe), "resources\\icons\\appIcon.ico"),
-                            Path.Combine(baseDir, "resources\\icons\\appIcon.png"),
-                            Path.Combine(Path.GetDirectoryName(targetExe), "resources\\icons\\appIcon.png")
-                        };
-                        foreach (string ic in iconCandidates) {
-                            try {
-                                if (File.Exists(ic)) { iconLocation = Path.GetFullPath(ic); break; }
-                            } catch {}
-                        }
-                        shortcut.IconLocation = iconLocation;
-                        shortcut.Save();
-                        createdCount++;
-                    }
-                }
-
-                Console.WriteLine("{\"status\":\"success\",\"shortcuts_created\":" + createdCount + ",\"target\":\"" + targetExe.Replace("\\", "\\\\") + "\"}");
             } catch (Exception ex) {
                 Console.WriteLine("{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}");
             }

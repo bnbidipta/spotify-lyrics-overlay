@@ -28,7 +28,7 @@
 - **Sync tuning**: nudge forward/back (`[` / `]`, `\` to reset), a global offset slider, and a saved offset per song.
 - **Player controls** on hover: album art, progress bar, previous / play-pause / next, and like-to-library.
 - **Overlay window**: drag by the header, resize from the corner, pin always-on-top, or lock click-through. Opacity, blur, font, size and theme settings; ambient album-art glow.
-- **Works without logging in**: reads what's playing from Windows media controls (Spotify, Apple Music, browsers, any player). Connecting Spotify (one-click PKCE login, no client secret) is optional and only needed for the like button.
+- **Works without logging in** for the Spotify desktop app on your PC (read from Windows media controls). Log in with Spotify (one-click PKCE login, no client secret) to follow playback on your phone and other devices too, and to use the like button.
 - **Streamer mode**: an OBS browser source at `http://127.0.0.1:5001/overlay`.
 - **Auto-launch with Spotify** (optional): opens when Spotify starts and closes when it exits.
 - **Local lyrics cache** (last 50 songs) for instant replays.
@@ -59,7 +59,7 @@ cd neutralino-app; npm install; npx @neutralinojs/neu update; cd ..
 │   ├── auth_listener.cs      # OAuth loopback callback listener
 │   ├── fetch_lyrics.cs       # multi-provider lyrics fetcher
 │   ├── secure_store.cs       # DPAPI session storage
-│   ├── window_utils.cs       # click-through, shortcuts, watcher registration
+│   ├── window_utils.cs       # click-through, autostart, displays, watcher registration
 │   ├── spotify_watcher.cs    # auto-launch with Spotify
 │   └── obs_server.cs         # OBS overlay server
 ├── docs/                     # landing page (GitHub Pages)
