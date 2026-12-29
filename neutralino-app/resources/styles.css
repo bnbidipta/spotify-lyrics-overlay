@@ -1345,30 +1345,42 @@ html, body {
 .lyric-line .word.est { opacity: 1; transition: none; }
 .lyric-line.active .word.est.active { color: inherit; text-shadow: inherit; font-weight: inherit; }
 
-/* Kinetic: each word pops in with a bounce as it is sung; finished lines drift up and fade */
-#lyrics-text.style-kinetic:not(.untimed) .lyric-line { transform: scale(0.9) translateY(4px); opacity: 0.5; }
-#lyrics-text.style-kinetic:not(.untimed) .lyric-line.past { transform: scale(0.82) translateY(-8px); opacity: 0.25; }
-#lyrics-text.style-kinetic:not(.untimed) .lyric-line.active { opacity: 1; transform: scale(var(--active-scale)) translateY(0); }
-#lyrics-text.style-kinetic:not(.untimed) .lyric-line.active .word { display: inline-block; opacity: 0.3; transform: translateY(8px) scale(0.85); transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s; }
-#lyrics-text.style-kinetic:not(.untimed) .lyric-line.active .word.active { opacity: 1; transform: translateY(0) scale(1.06); }
+/* Classic: the full scrolling list (base styles). The other styles must read as clearly different
+   even in a small window, so most of them show only the current line. */
+#lyrics-text.single-line:not(.untimed) { justify-content: center; mask-image: none; -webkit-mask-image: none; padding: 8px 0; }
+#lyrics-text.single-line:not(.untimed) .lyric-line { display: none; }
+#lyrics-text.single-line:not(.untimed) .lyric-line.active { display: block; }
+#lyrics-text.single-line:not(.untimed):not(:has(.lyric-line.active)) .lyric-line:first-child { display: block; opacity: 0.4; }
+#lyrics-text.single-line .lyric-line[data-time]:hover { background: none; }
 
-/* Minimal: only the current line, large and centred; the first line waits, dimmed, through the intro */
-#lyrics-text.style-minimal:not(.untimed) { justify-content: center; mask-image: none; -webkit-mask-image: none; }
-#lyrics-text.style-minimal:not(.untimed) .lyric-line { display: none; font-size: calc(var(--font-size) * 1.6); transform: none; }
-#lyrics-text.style-minimal:not(.untimed) .lyric-line.active { display: block; }
-#lyrics-text.style-minimal:not(.untimed):not(:has(.lyric-line.active)) .lyric-line:first-child { display: block; opacity: 0.45; }
+/* Minimal: just the current line, very large, fading in whole */
+#lyrics-text.style-minimal:not(.untimed) .lyric-line { font-size: calc(var(--font-size) * 1.9); line-height: 1.2; transform: none; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+#lyrics-text.style-minimal:not(.untimed) .lyric-line.active { animation: lineFadeUp 0.45s ease-out; }
+@keyframes lineFadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
-/* Fisheye: like a lens, the current line is biggest, neighbours smaller, far lines fade out */
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line { transform: scale(0.7); opacity: 0.2; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line.near-2 { transform: scale(0.85); opacity: 0.45; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line.near-1 { transform: scale(1); opacity: 0.75; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line.active { transform: scale(calc(var(--active-scale) * 1.2)); opacity: 1; }
+/* Kinetic: the current line builds word by word; each word springs in, the word being sung is
+   bigger and in the album colour, sung words stay white, upcoming words are not there yet */
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line { font-size: calc(var(--font-size) * 1.7); line-height: 1.25; transform: none; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line .word { display: inline-block; opacity: 0; transform: translateY(0.6em) scale(0.4) rotate(-6deg); filter: blur(4px);
+    transition: transform 0.38s cubic-bezier(0.34, 1.7, 0.5, 1), opacity 0.2s, filter 0.25s, color 0.2s; }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line .word.active { opacity: 1; transform: none; filter: none; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line .word.cur { color: rgb(var(--accent)); transform: scale(1.22); text-shadow: 0 0 18px rgba(var(--accent), 0.8), 0 2px 8px rgba(0, 0, 0, 0.8); }
 
-/* Typewriter: the current line types out word by word; sung words stay, upcoming lines wait faintly */
-#lyrics-text.style-typewriter:not(.untimed) .lyric-line:not(.active):not(.past) { opacity: 0.2; }
+/* Fisheye: three words stacked through a lens; the word being sung is magnified in the middle */
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line.active { display: flex; flex-direction: column; align-items: center; gap: 0.1em; transform: none; line-height: 1.1; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word { display: none; color: #fff; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.w-near { display: block; opacity: 0.45; transform: scale(0.95); filter: blur(0.6px); }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.cur { display: block; font-size: 2.1em; font-weight: 800; color: rgb(var(--accent)); text-shadow: 0 0 22px rgba(var(--accent), 0.7), 0 2px 8px rgba(0, 0, 0, 0.8); animation: lensIn 0.28s cubic-bezier(0.34, 1.5, 0.6, 1); }
+@keyframes lensIn { from { transform: scale(0.55); opacity: 0.3; } to { transform: none; opacity: 1; } }
+
+/* Typewriter: the full list in a monospace face; the current line types out with a blinking caret */
+#lyrics-text.style-typewriter:not(.untimed) .lyric-line { font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace; text-align: left; transform: none; }
+#lyrics-text.style-typewriter:not(.untimed) .lyric-line:not(.active) { opacity: 0.35; }
 #lyrics-text.style-typewriter:not(.untimed) .lyric-line.active .word { opacity: 0; transition: none; }
 #lyrics-text.style-typewriter:not(.untimed) .lyric-line.active .word.active { opacity: 1; animation: typeIn 0.2s steps(6, end); }
+#lyrics-text.style-typewriter:not(.untimed) .lyric-line.active .word.cur::after { content: '\258C'; margin-left: 2px; color: rgb(var(--accent)); animation: caret 0.8s steps(1) infinite; }
 @keyframes typeIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes caret { 50% { opacity: 0; } }
 
 /* Reduced motion calms the default list; an animated style the user picked keeps its motion */
 @media (prefers-reduced-motion: reduce) {
@@ -1398,14 +1410,26 @@ html, body {
 #window-controls .close-btn:hover { background: rgba(255, 70, 70, 0.6); }
 #lyrics-container.theme-light #window-controls { background: rgba(255, 255, 255, 0.7); }
 
-/* Settings section headings */
+/* Settings: collapsible sections (native <details>) */
+.settings-section { border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 4px; }
+.settings-section > :not(summary) { margin-left: 2px; }
 .settings-heading {
-    margin: 24px 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    margin: 4px 0;
+    cursor: pointer;
+    list-style: none;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: rgb(var(--accent));
-    text-align: left;
+    user-select: none;
 }
-.settings-heading:first-child { margin-top: 4px; }
+.settings-heading::-webkit-details-marker { display: none; }
+.settings-heading::after { content: '\25B8'; font-size: 12px; transition: transform 0.2s ease; }
+.settings-section[open] > .settings-heading::after { transform: rotate(90deg); }
+.settings-heading:focus-visible { outline: 2px solid rgba(var(--accent), 0.8); outline-offset: 2px; border-radius: 4px; }
+.settings-section[open] { padding-bottom: 12px; }

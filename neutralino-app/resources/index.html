@@ -76,7 +76,8 @@
                 <button id="settings-close-btn" class="settings-close-btn" title="Back to Lyrics">✕ Done</button>
             </div>
             <div class="settings-scroll-body">
-                <h3 class="settings-heading">General</h3>
+                <details class="settings-section" data-section="general">
+                    <summary class="settings-heading">General</summary>
                 <div class="opt-in-group">
                     <label class="checkbox-label" title="Open Overtone when you sign in to Windows">
                         <input type="checkbox" id="autostart-optin"> Start with Windows
@@ -96,8 +97,9 @@
                     <label for="display-select">Display</label>
                     <select id="display-select" title="Move the overlay to another monitor"></select>
                 </div>
-
-                <h3 class="settings-heading">Appearance</h3>
+                </details>
+                <details class="settings-section" data-section="appearance">
+                    <summary class="settings-heading">Appearance</summary>
                 <div class="slider-group">
                     <label for="theme-select">Theme</label>
                     <select id="theme-select">
@@ -136,8 +138,9 @@
                         <label class="radio-label"><input type="radio" name="line-scale" value="1.5"> 1.5x</label>
                     </div>
                 </div>
-
-                <h3 class="settings-heading">Lyrics</h3>
+                </details>
+                <details class="settings-section" data-section="lyrics">
+                    <summary class="settings-heading">Lyrics</summary>
                 <div class="slider-group">
                     <label for="lyric-style-select">Lyric style</label>
                     <select id="lyric-style-select">
@@ -163,8 +166,9 @@
                         <input type="checkbox" id="musixmatch-optin"> Include Musixmatch
                     </label>
                 </div>
-
-                <h3 class="settings-heading">Album &amp; effects</h3>
+                </details>
+                <details class="settings-section" data-section="album-and-effects">
+                    <summary class="settings-heading">Album &amp; effects</summary>
                 <div class="opt-in-group">
                     <label class="checkbox-label" title="A blurred copy of the album cover fills the window behind the lyrics">
                         <input type="checkbox" id="ambient-glow-optin" checked> Album cover background
@@ -188,15 +192,17 @@
                     <label for="glow-strength-slider">Glow strength: <span id="glow-strength-val">70%</span></label>
                     <input type="range" id="glow-strength-slider" min="10" max="100" value="70">
                 </div>
-
-                <h3 class="settings-heading">Spotify account</h3>
+                </details>
+                <details class="settings-section" data-section="spotify-account">
+                    <summary class="settings-heading">Spotify account</summary>
                 <div class="custom-client-group">
                     <div class="custom-client-hint">Log in to see lyrics for Spotify on your phone and other devices, and to use the like button.</div>
                     <button id="connect-account-btn" class="account-disconnect-btn">Log in with Spotify</button>
                     <button id="disconnect-account-btn" class="account-disconnect-btn" style="display: none;">Log out of Spotify</button>
                 </div>
-
-                <h3 class="settings-heading">Streaming</h3>
+                </details>
+                <details class="settings-section" data-section="streaming">
+                    <summary class="settings-heading">Streaming</summary>
                 <div class="streamer-mode-group">
                     <label class="checkbox-label" title="Serve the lyrics to an OBS Studio Browser Source on this PC">
                         <input type="checkbox" id="streamer-mode-optin"> OBS overlay
@@ -206,6 +212,7 @@
                         <button id="copy-obs-url-btn" class="obs-copy-btn">Copy OBS Link</button>
                     </div>
                 </div>
+                </details>
 
                 <div class="settings-disclaimer">
                     Not affiliated with Spotify. Lyrics are sourced from third-party services.

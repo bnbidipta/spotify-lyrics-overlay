@@ -1636,6 +1636,18 @@ function clearPlaybackUI() {
     if (progressBar) progressBar.style.width = '0%';
 }
 
+// Spotify's servers report nothing for a paused or long-idle PC session: show the local Spotify app instead
+function handleApiIdle() {
+    apiIdle = true;
+    if (agentLocalSpotify && lastAgentState) { applyAgentState(lastAgentState); return; }
+    consecutiveIdleCount++;
+    isPlaying = false;
+    const playBtn = document.getElementById('play-btn');
+    if (playBtn) playBtn.innerText = '▶️';
+    // Keep a briefly paused track visible (~30s / 10 polls)
+    if (consecutiveIdleCount > 10 || !lastTrackId) clearPlaybackUI();
+}
+
 function startPlaybackMonitoring() {
     if (playbackPollInterval) clearInterval(playbackPollInterval);
     startLyricsSyncLoop();
@@ -1652,18 +1664,7 @@ function startPlaybackMonitoring() {
             const response = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
                 headers: { 'Authorization': `Bearer ${accessToken}` }
             });
-            if (response.status === 204) {
-                consecutiveIdleCount++;
-                isPlaying = false;
-                const playBtn = document.getElementById('play-btn');
-                if (playBtn) playBtn.innerText = '▶️';
-                // Keep paused track & lyrics visible for brief pauses (~30s / 10 polls).
-                // Only clear UI if truly idle for >30s or if no track was ever loaded.
-                if (consecutiveIdleCount > 10 || !lastTrackId) {
-                    clearPlaybackUI();
-                }
-                return;
-            }
+            if (response.status === 204) { handleApiIdle(); return; }
             if (response.status === 401) {
                 try {
                     await refreshSpotifyToken();
@@ -1684,30 +1685,13 @@ function startPlaybackMonitoring() {
             }
             if (response.status === 429) return;
             const data = await response.json();
-            if (!data || !data.item) {
-                consecutiveIdleCount++;
-                isPlaying = false;
-                const playBtn = document.getElementById('play-btn');
-                if (playBtn) playBtn.innerText = '▶️';
-                if (consecutiveIdleCount > 10 || !lastTrackId) {
-                    clearPlaybackUI();
-                }
-                return;
-            }
+            if (!data || !data.item) { handleApiIdle(); return; }
 
             const track = data.item;
-            if (!track || !track.name) {
-                consecutiveIdleCount++;
-                isPlaying = false;
-                const playBtn = document.getElementById('play-btn');
-                if (playBtn) playBtn.innerText = '▶️';
-                if (consecutiveIdleCount > 10 || !lastTrackId) {
-                    clearPlaybackUI();
-                }
-                return;
-            }
+            if (!track || !track.name) { handleApiIdle(); return; }
 
             // Valid active playback data received
+            apiIdle = false;
             const artistsList = (track.artists && Array.isArray(track.artists) && track.artists.length > 0)
                 ? track.artists.map(a => a.name).filter(Boolean)
                 : ['Unknown Artist'];
@@ -1832,6 +1816,9 @@ let mediaAgentBuffer = '';
 let mediaAgentRestarts = 0;
 let agentLocalSpotify = false;   // Spotify desktop app is open on this PC
 let agentLocalPlaying = false;   // ...and playing
+let lastAgentState = null;
+let agentArt = '';
+let apiIdle = true;              // the Web API's last poll found nothing playing
 
 async function startMediaAgent() {
     try {
@@ -1884,29 +1871,16 @@ function handleAgentMessage(msg) {
             sendAgent(`awake ${currentConfig.keep_awake ? 'on' : 'off'}`);
             startLyricsSyncLoop();
             break;
-        case 'state': {
+        case 'state':
+            if (msg.art !== undefined) agentArt = msg.art || '';
+            msg.receivedAt = Date.now();
+            lastAgentState = msg;
             agentLocalSpotify = !!(msg.active && msg.title);
             agentLocalPlaying = agentLocalSpotify && !!msg.playing;
-            if (accessToken) return; // logged in: the Web API is the source, so phone/Connect playback isn't overridden
-            if (!msg.active || !msg.title) {
-                if (lastTrackId) clearPlaybackUI();
-                return;
-            }
-            const artist = msg.artist || '';
-            const primaryArtist = artist.split(/,| & | feat\.? | ft\.? /i)[0].trim() || artist;
-            applyPlayback({
-                trackId: `${msg.title}|${artist}`,
-                trackName: msg.title,
-                artistName: artist,
-                primaryArtist,
-                artUrl: msg.art !== undefined ? (msg.art || '') : undefined,
-                progressMs: msg.positionMs || 0,
-                playing: !!msg.playing,
-                durationMs: msg.durationMs || 0,
-                spotifyId: null
-            });
+            // Logged in: the Web API is the source (phone/Connect) unless it currently reports nothing
+            if (accessToken && !apiIdle) return;
+            applyAgentState(msg);
             break;
-        }
         case 'level':
             beatGlowTarget = msg.beat ? 1 : Math.max(beatGlowTarget, (msg.v || 0) * 0.55);
             break;
@@ -1917,6 +1891,27 @@ function handleAgentMessage(msg) {
 }
 
 // Playback controls go through Windows media controls when available (works without Premium/login)
+function applyAgentState(msg) {
+    if (!msg.active || !msg.title) {
+        if (lastTrackId) clearPlaybackUI();
+        return;
+    }
+    const artist = msg.artist || '';
+    const primaryArtist = artist.split(/,| & | feat\.? | ft\.? /i)[0].trim() || artist;
+    applyPlayback({
+        trackId: `${msg.title}|${artist}`,
+        trackName: msg.title,
+        artistName: artist,
+        primaryArtist,
+        artUrl: agentArt,
+        // a cached state may be seconds old: advance the position by the time since it arrived
+        progressMs: (msg.positionMs || 0) + (msg.playing ? Date.now() - msg.receivedAt : 0),
+        playing: !!msg.playing,
+        durationMs: msg.durationMs || 0,
+        spotifyId: null
+    });
+}
+
 // Local Spotify is controlled instantly through Windows; playback on another device (phone) needs the Web API.
 function useAgentControls() {
     if (!mediaAgentActive) return false;
@@ -1999,9 +1994,25 @@ function applyLyricStyle() {
     if (!lyricsTextEl) return;
     [...lyricsTextEl.classList].filter(c => c.startsWith('style-')).forEach(c => lyricsTextEl.classList.remove(c));
     lyricsTextEl.classList.add(`style-${style}`); // keeps .untimed
+    lyricsTextEl.classList.toggle('single-line', ['minimal', 'kinetic', 'fisheye'].includes(style));
 }
 
 // Glow strength and background intensity sliders (10-100%)
+// Collapsible settings sections: remember which are open (per viewer; Appearance open on first run)
+(function setupSettingsSections() {
+    let open;
+    try { open = JSON.parse(localStorage.getItem('settings_open_sections') || 'null'); } catch (e) { open = null; }
+    if (!Array.isArray(open)) open = ['appearance'];
+    document.querySelectorAll('.settings-section').forEach(sec => {
+        sec.open = open.includes(sec.dataset.section);
+        sec.querySelector('summary').addEventListener('mousedown', (e) => e.stopPropagation());
+        sec.addEventListener('toggle', () => {
+            const now = [...document.querySelectorAll('.settings-section[open]')].map(x => x.dataset.section);
+            try { localStorage.setItem('settings_open_sections', JSON.stringify(now)); } catch (e) {}
+        });
+    });
+})();
+
 function updateSubSettings() {
     document.querySelectorAll('.sub-setting[data-depends]').forEach(el => {
         const box = document.getElementById(el.dataset.depends);
@@ -2323,14 +2334,17 @@ function highlightActiveLyric(currentProgress) {
         
         const activeEl = document.getElementById(`line-${activeIndex}`);
         if (activeEl) {
+            // .active = already sung; .cur = being sung now; .w-near = its neighbours (Fisheye)
             const wordSpans = activeEl.querySelectorAll('.word');
-            wordSpans.forEach(span => {
-                const t = parseInt(span.getAttribute('data-time'), 10);
-                if (currentProgress >= t) {
-                    span.classList.add('active');
-                } else {
-                    span.classList.remove('active');
-                }
+            let cur = -1;
+            wordSpans.forEach((span, i) => {
+                const sung = currentProgress >= parseInt(span.getAttribute('data-time'), 10);
+                span.classList.toggle('active', sung);
+                if (sung) cur = i;
+            });
+            wordSpans.forEach((span, i) => {
+                span.classList.toggle('cur', i === cur);
+                span.classList.toggle('w-near', cur >= 0 && Math.abs(i - cur) === 1);
             });
         }
     } else if (parsedLyrics.length > 0 && parsedLyrics[0].time > 0) {
