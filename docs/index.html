@@ -309,7 +309,7 @@
                         <span class="faq-icon">+</span>
                     </button>
                     <div class="faq-answer">
-                        <p>Yes, 100%. The app uses standard Spotify OAuth 2.0 PKCE. Tokens are stored securely in Windows Credential Manager (`secure_store.exe`) using Windows DPAPI encryption. No secret keys or credentials are ever sent to external servers.</p>
+                        <p>Yes. Overtone logs in with Spotify's standard OAuth 2.0 PKCE flow, so it needs no client secret. Your login is saved in <code>%APPDATA%\Overtone</code>, encrypted for your Windows account with Windows' built-in data protection (DPAPI). It is only ever sent to Spotify.</p>
                     </div>
                 </div>
 
