@@ -181,6 +181,8 @@ class FetchLyrics {
             t.Start();
         }
 
+        // Stop as soon as the answer can't improve: the highest-priority provider that hasn't failed
+        // has returned synced lyrics. Don't wait for slower, lower-priority providers.
         DateTime start = DateTime.Now;
         while ((DateTime.Now - start).TotalMilliseconds < timeoutMs) {
             bool allDone = true;
@@ -188,10 +190,19 @@ class FetchLyrics {
                 if (t.IsAlive) { allDone = false; break; }
             }
             if (allDone) break;
+            lock (lockObj) {
+                bool settled = false;
+                foreach (var p in targetProviders) {
+                    ScraperResult r;
+                    if (!results.TryGetValue(p, out r)) break;        // still running: must wait for it
+                    if (r.Success && r.Synced) { settled = true; break; }
+                }
+                if (settled) return new Dictionary<string, ScraperResult>(results);
+            }
             Thread.Sleep(30);
         }
 
-        return results;
+        lock (lockObj) return new Dictionary<string, ScraperResult>(results);
     }
 
     static ScraperResult SelectBest(Dictionary<string, ScraperResult> results, List<string> priorityList) {

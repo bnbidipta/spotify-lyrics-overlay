@@ -1692,6 +1692,7 @@ function startPlaybackMonitoring() {
 
             // Valid active playback data received
             apiIdle = false;
+            if (agentLocalPlaying) return; // this PC is playing: the media agent already shows it, faster
             const artistsList = (track.artists && Array.isArray(track.artists) && track.artists.length > 0)
                 ? track.artists.map(a => a.name).filter(Boolean)
                 : ['Unknown Artist'];
@@ -1877,8 +1878,9 @@ function handleAgentMessage(msg) {
             lastAgentState = msg;
             agentLocalSpotify = !!(msg.active && msg.title);
             agentLocalPlaying = agentLocalSpotify && !!msg.playing;
-            // Logged in: the Web API is the source (phone/Connect) unless it currently reports nothing
-            if (accessToken && !apiIdle) return;
+            // Spotify playing on this PC: this is instant (~250ms), so it wins even when logged in.
+            // Otherwise, logged in, the Web API is the source (phone/Connect) unless it reports nothing.
+            if (accessToken && !apiIdle && !agentLocalPlaying) return;
             applyAgentState(msg);
             break;
         case 'level':
