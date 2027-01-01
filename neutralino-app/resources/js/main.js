@@ -143,6 +143,10 @@ async function initDataDir() {
 
 let currentTrackName = '';
 let currentArtistName = '';
+let currentPrimaryArtist = '';
+const EMPTY_TITLE = 'No music playing';
+const EMPTY_HINT = 'Play a song in Spotify to see lyrics.';
+const SYNC_LIMIT_MS = 2000; // the Settings slider and the top-bar nudge buttons share this range
 let currentAlbumArtUrl = '';
 let obsServerRunning = false;
 let lastObsBroadcastMs = 0;
@@ -422,7 +426,7 @@ if (lockBtn) {
     lockBtn.addEventListener('click', async () => {
         if (!isClickThrough) {
             await enableClickThrough();
-            alert("Click-Through locked! All mouse clicks will now pass through the window to applications underneath.\n\nTo unlock, right-click the system tray icon and select 'Unlock Window'.");
+            showToast("Locked: clicks now pass through. To unlock, right-click the tray icon and choose 'Unlock Window'.", 6000);
         } else {
             await disableClickThrough();
         }
@@ -756,9 +760,9 @@ if (offsetSlider) {
     offsetSlider.addEventListener('mousedown', (e) => e.stopPropagation());
     offsetSlider.addEventListener('input', (e) => {
         const val = parseInt(e.target.value, 10);
-        if (lastTrackId) {
+        if (songKey()) {
             if (!currentConfig.song_offsets) currentConfig.song_offsets = {};
-            currentConfig.song_offsets[lastTrackId] = val;
+            currentConfig.song_offsets[songKey()] = val;
         } else {
             currentConfig.sync_offset = val;
         }
@@ -1018,7 +1022,7 @@ headerButtons.forEach(btn => {
 
 // --- Quick-Sync Nudge & Toast Logic ---
 let toastTimeout = null;
-function showToast(text) {
+function showToast(text, ms = 2000) {
     const toastEl = document.getElementById('toast-indicator');
     if (!toastEl) return;
     toastEl.innerText = text;
@@ -1026,15 +1030,15 @@ function showToast(text) {
     if (toastTimeout) clearTimeout(toastTimeout);
     toastTimeout = setTimeout(() => {
         toastEl.style.display = 'none';
-    }, 2000);
+    }, ms);
 }
 
 async function nudgeSync(deltaMs) {
     const currentOffset = getEffectiveSyncOffset();
-    const newOffset = Math.max(-5000, Math.min(5000, currentOffset + deltaMs));
-    if (lastTrackId) {
+    const newOffset = Math.max(-SYNC_LIMIT_MS, Math.min(SYNC_LIMIT_MS, currentOffset + deltaMs));
+    if (songKey()) {
         if (!currentConfig.song_offsets) currentConfig.song_offsets = {};
-        currentConfig.song_offsets[lastTrackId] = newOffset;
+        currentConfig.song_offsets[songKey()] = newOffset;
     } else {
         currentConfig.sync_offset = newOffset;
     }
@@ -1042,20 +1046,21 @@ async function nudgeSync(deltaMs) {
     if (offsetSlider) offsetSlider.value = newOffset;
     const offsetVal = document.getElementById('sync-offset-val');
     if (offsetVal) offsetVal.innerText = `${newOffset > 0 ? '+' : ''}${newOffset}ms`;
-    showToast(`Sync Offset: ${newOffset > 0 ? '+' : ''}${newOffset}ms`);
+    showToast(`Sync offset${songKey() ? ' (this song)' : ''}: ${newOffset > 0 ? '+' : ''}${newOffset}ms`);
     await saveConfig();
 }
 
 async function resetSync() {
-    if (lastTrackId && currentConfig.song_offsets) {
-        delete currentConfig.song_offsets[lastTrackId];
-    }
-    currentConfig.sync_offset = 0;
+    // Reset what nudging changes: this song's offset while a song is loaded, else the default
+    const key = songKey();
+    if (key && currentConfig.song_offsets) delete currentConfig.song_offsets[key];
+    else currentConfig.sync_offset = 0;
+    const effective = getEffectiveSyncOffset();
     const offsetSlider = document.getElementById('sync-offset-slider');
-    if (offsetSlider) offsetSlider.value = 0;
+    if (offsetSlider) offsetSlider.value = effective;
     const offsetVal = document.getElementById('sync-offset-val');
-    if (offsetVal) offsetVal.innerText = `0ms`;
-    showToast(`Sync Offset Reset: 0ms`);
+    if (offsetVal) offsetVal.innerText = `${effective > 0 ? '+' : ''}${effective}ms`;
+    showToast(`Sync offset reset: ${effective > 0 ? '+' : ''}${effective}ms`);
     await saveConfig();
 }
 
@@ -1551,11 +1556,11 @@ async function performLogin() {
 
         hideAuthRequired();
         // Logged in: Spotify's Web API becomes the now-playing source (sees the phone and other devices too)
-        if (!lastTrackId) updateUI('Connecting...', 'Authenticated. Resolving playback...');
+        if (!lastTrackId) updateUI('Connecting to Spotify...', 'Logged in. Finding what is playing...');
         startPlaybackMonitoring();
     } catch (err) {
         console.error('Login error', err);
-        alert('Auth failed: ' + err.message);
+        showToast("Couldn't log in to Spotify. Please try again.", 4000);
         showAuthRequired();
     } finally {
         loginBtn.disabled = false;
@@ -1634,13 +1639,14 @@ async function cacheLyrics(trackName, artistName, data) {
 let consecutiveIdleCount = 0;
 
 function clearPlaybackUI() {
-    updateUI('No music playing', 'Play a song on Spotify to view lyrics.');
+    updateUI(EMPTY_TITLE, EMPTY_HINT);
     isPlaying = false;
     parsedLyrics = [];
     lastTrackId = null;
     currentLikedTrackId = null;
     currentTrackName = '';
     currentArtistName = '';
+    currentPrimaryArtist = '';
     currentAlbumArtUrl = '';
     trackDurationMs = 0;
     progressMsLastPoll = 0;
@@ -1751,6 +1757,7 @@ async function applyPlayback(info) {
     trackDurationMs = info.durationMs || 0;
     currentTrackName = info.trackName;
     currentArtistName = info.artistName;
+    currentPrimaryArtist = info.primaryArtist || info.artistName || '';
     if (info.artUrl !== undefined && info.artUrl !== currentAlbumArtUrl) {
         currentAlbumArtUrl = info.artUrl || '';
         updateAmbientBackdrop(currentAlbumArtUrl);
@@ -1773,9 +1780,7 @@ async function applyPlayback(info) {
     lastTrackId = trackId;
     fetchingTrackId = trackId;
     try {
-        const offset = (currentConfig.song_offsets && currentConfig.song_offsets[trackId] !== undefined)
-            ? currentConfig.song_offsets[trackId]
-            : currentConfig.sync_offset;
+        const offset = getEffectiveSyncOffset();
         const offsetSlider = document.getElementById('sync-offset-slider');
         if (offsetSlider) offsetSlider.value = offset;
         const offsetVal = document.getElementById('sync-offset-val');
@@ -1886,7 +1891,7 @@ function handleAgentMessage(msg) {
             mediaAgentActive = true;
             mediaAgentRestarts = 0;
             hideAuthRequired();
-            if (!lastTrackId) updateUI('Nothing playing', 'Play something in Spotify to see lyrics.');
+            if (!lastTrackId) updateUI(EMPTY_TITLE, EMPTY_HINT);
             sendAgent(`beat ${currentConfig.beat_glow ? 'on' : 'off'}`);
             sendAgent(`awake ${currentConfig.keep_awake ? 'on' : 'off'}`);
             startLyricsSyncLoop();
@@ -2018,7 +2023,7 @@ function applyLyricStyle() {
     if (!lyricsTextEl) return;
     [...lyricsTextEl.classList].filter(c => c.startsWith('style-')).forEach(c => lyricsTextEl.classList.remove(c));
     lyricsTextEl.classList.add(`style-${style}`); // keeps .untimed
-    lyricsTextEl.classList.toggle('single-line', !!singleLineScale(style));
+    lyricsTextEl.classList.toggle('single-line', isSingleLineStyle(style));
     lyricsTextEl.classList.toggle('scatter', style === 'fisheye' && !!currentConfig.fisheye_scatter);
     const scatterRow = document.getElementById('fisheye-scatter-row');
     if (scatterRow) scatterRow.style.display = style === 'fisheye' ? '' : 'none';
@@ -2201,6 +2206,15 @@ function estimateWordTimes(text, start, next) {
     return words.map((w, i) => ({ text: w, time: Math.round(start + i * step) }));
 }
 
+// Typewriter types letter by letter: each letter (grapheme, so Devanagari clusters stay whole) gets a time
+// spread over 85% of its word's duration (at most 0.6s a word).
+const graphemes = (typeof Intl !== 'undefined' && Intl.Segmenter) ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+function letterSpans(text, start, end) {
+    const chars = graphemes ? [...graphemes.segment(text)].map(g => g.segment) : Array.from(text);
+    const step = Math.min(Math.max(0, end - start), 600) * 0.85 / Math.max(1, chars.length);
+    return chars.map((c, i) => `<span class="ch" data-time="${Math.round(start + i * step)}">${escapeHtml(c)}</span>`).join('');
+}
+
 function renderLyrics(parsedLines) {
     lyricsTextEl.innerHTML = '';
     lyricsTextEl.classList.toggle('untimed', !parsedLines.some(l => l.time !== -1));
@@ -2215,7 +2229,11 @@ function renderLyrics(parsedLines) {
 
         if (words) {
             const cls = realWords ? 'word' : 'word est';
-            el.innerHTML = words.map(w => `<span class="${cls}" data-time="${w.time}">${escapeHtml(w.text)}</span>`).join(' ');
+            const lineEnd = nextTimed ? nextTimed.time : words[words.length - 1].time + 700;
+            el.innerHTML = words.map((w, i) => {
+                const end = i + 1 < words.length ? words[i + 1].time : lineEnd;
+                return `<span class="${cls}" data-time="${w.time}">${letterSpans(w.text, w.time, end)}</span>`;
+            }).join(' ');
         } else {
             el.innerText = line.text || (line.time !== -1 ? '\u266A' : ' '); // timed empty line = instrumental break
         }
@@ -2277,9 +2295,15 @@ async function seekToLyricLine(timeMs, el) {
     }
 }
 
+// Per-song offsets are keyed by title|artist so they apply whichever source (PC or Spotify servers) reported the song
+function songKey() {
+    return currentTrackName ? `${currentTrackName}|${currentPrimaryArtist}`.toLowerCase().trim() : null;
+}
+
 function getEffectiveSyncOffset() {
-    if (lastTrackId && currentConfig.song_offsets && currentConfig.song_offsets[lastTrackId] !== undefined) {
-        return currentConfig.song_offsets[lastTrackId];
+    const key = songKey();
+    if (key && currentConfig.song_offsets && currentConfig.song_offsets[key] !== undefined) {
+        return currentConfig.song_offsets[key];
     }
     return currentConfig.sync_offset;
 }
@@ -2318,23 +2342,25 @@ function startLyricsSyncLoop() {
     animationFrameId = requestAnimationFrame(update);
 }
 
-// Single-line styles show lyrics big. Pick ONE size per song (the largest at which the song's longest
-// lines fit the window) so the size never jumps between lines. Fisheye fits its longest single word.
-function singleLineScale(style) { return { minimal: 2.2, kinetic: 2, fisheye: 3 }[style] || 0; }
+// Single-line styles start at the same size as Classic's current line and keep ONE size per song: shrunk
+// only if the song's longest line (Fisheye: longest word) wouldn't fit the window, so it never jumps.
+function isSingleLineStyle(style) { return ['minimal', 'kinetic', 'fisheye', 'typewriter'].includes(style); }
 function fitSongFontSize() {
     lyricsTextEl.style.removeProperty('--single-size');
     const style = currentConfig.lyric_style;
-    if (!singleLineScale(style) || lyricsTextEl.classList.contains('untimed') || !parsedLyrics.length) return;
-    const base = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--font-size')) || 13;
+    if (!isSingleLineStyle(style) || lyricsTextEl.classList.contains('untimed') || !parsedLyrics.length) return;
+    // Same starting size as Classic's current line: font size x "Current line size"
+    const rootStyle = getComputedStyle(document.documentElement);
+    const base = (parseFloat(rootStyle.getPropertyValue('--font-size')) || 13) * (parseFloat(rootStyle.getPropertyValue('--active-scale')) || 1);
     const words = style === 'fisheye';
     const texts = words ? parsedLyrics.flatMap(l => (l.text || '').split(/\s+/)) : parsedLyrics.map(l => l.text || '');
     const longest = [...new Set(texts)].filter(Boolean).sort((x, y) => y.length - x.length).slice(0, 6); // ponytail: char count as a width proxy
     const probe = document.createElement('div');
     probe.className = 'lyric-line';
-    probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;transition:none;animation:none;transform:none;font-weight:800;${words ? 'white-space:nowrap;width:max-content;' : `width:${lyricsTextEl.clientWidth * 0.9}px;max-width:none;`}`;
+    probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;transition:none;animation:none;transform:none;font-weight:700;${words ? 'white-space:nowrap;width:max-content;' : `width:${lyricsTextEl.clientWidth * 0.9}px;max-width:none;`}`;
     lyricsTextEl.appendChild(probe);
     const roomH = lyricsTextEl.clientHeight - 16, roomW = lyricsTextEl.clientWidth * 0.9;
-    let size = Math.round(base * singleLineScale(style));
+    let size = Math.round(base);
     for (const t of longest) {
         probe.textContent = t;
         probe.style.fontSize = `${size}px`;
@@ -2413,6 +2439,17 @@ function highlightActiveLyric(currentProgress) {
             });
             wordSpans.forEach((span, i) => span.classList.toggle('cur', i === cur));
             if (cur >= 0) scatterWord(wordSpans[cur]);
+            // Typewriter: reveal letters by time; the caret follows the last typed letter
+            if (currentConfig.lyric_style === 'typewriter') {
+                let last = null;
+                activeEl.querySelectorAll('.ch').forEach(ch => {
+                    const on = currentProgress >= parseInt(ch.dataset.time, 10);
+                    ch.classList.toggle('on', on);
+                    ch.classList.remove('caret');
+                    if (on) last = ch;
+                });
+                if (last) last.classList.add('caret');
+            }
         }
     } else if (parsedLyrics.length > 0 && parsedLyrics[0].time > 0) {
         // Song is in instrumental intro before the first lyric line
@@ -2467,7 +2504,7 @@ async function onStart() {
         if (!session.accessToken || Date.now() > (session.expiresAt - 300000)) {
             try {
                 hideAuthRequired();
-                if (!mediaAgentActive) updateUI('Connecting...', 'Refreshing session...');
+                if (!mediaAgentActive) updateUI('Connecting to Spotify...', 'Refreshing your login...');
                 await refreshSpotifyToken();
                 startPlaybackMonitoring();
             } catch (err) {
@@ -2483,7 +2520,7 @@ async function onStart() {
             accessToken = session.accessToken;
             scheduleProactiveRefresh(session.expiresAt);
             hideAuthRequired();
-            if (!mediaAgentActive) updateUI('Connecting...', 'Restoring session...');
+            if (!mediaAgentActive) updateUI('Connecting to Spotify...', 'Restoring your login...');
             startPlaybackMonitoring();
         }
     } else {
