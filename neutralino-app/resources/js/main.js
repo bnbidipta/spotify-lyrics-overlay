@@ -259,23 +259,10 @@ function queueWindowBoundsSave() {
     windowBoundsSaveTimer = setTimeout(saveConfig, 500);
 }
 
+// The font size setting is the real on-screen size. (It used to be scaled down by window size: 22px showed as
+// ~13px in a small window.) Text that wouldn't fit is shrunk per song by fitSongFontSize() instead.
 function updateResponsiveFontSize() {
-    const width = window.innerWidth || 600;
-    const height = window.innerHeight || 400;
-    
-    // Baseline is standard overlay size: 550px width x 350px height
-    const scaleX = width / 550;
-    const scaleY = height / 350;
-    const minScale = Math.min(scaleX, scaleY);
-    
-    // Dynamic multiplier between 0.60 (smallest 280x180) to 1.35 (large screen)
-    const dynamicMultiplier = Math.max(0.60, Math.min(1.35, minScale));
-    
-    const userBaseSize = currentConfig.font_size || 10;
-    const effectiveSize = Math.max(8, Math.round(userBaseSize * dynamicMultiplier));
-    
-    document.documentElement.style.setProperty('--font-size', `${effectiveSize}px`);
-    document.documentElement.style.setProperty('--window-scale', dynamicMultiplier.toFixed(2));
+    document.documentElement.style.setProperty('--font-size', `${currentConfig.font_size || 10}px`);
 }
 
 function setupWindowBoundsListeners() {
