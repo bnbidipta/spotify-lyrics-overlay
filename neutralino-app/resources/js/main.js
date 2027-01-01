@@ -2167,12 +2167,14 @@ function parsePlainLyrics(plainLyrics) {
     return plainLyrics.split('\n').map(l => ({ time: -1, text: l.trim() })).filter(l => l.text);
 }
 
-// Most providers time whole lines only. Spread the words across the line (max ~0.35s each) so the
-// word-level styles (Kinetic, Typewriter) work on every timed song. ponytail: even spacing, not real vocal timing.
+// Most providers time whole lines only. Spread the words across most of the line (85% of the time until
+// the next line, at most 0.7s a word so an instrumental gap doesn't stretch them) so the word-level styles
+// (Kinetic, Typewriter) work on every timed song. ponytail: even spacing, not real vocal timing; real
+// word timing (NetEase "yrc") would be the upgrade.
 function estimateWordTimes(text, start, next) {
     const words = text.split(/\s+/).filter(Boolean);
-    const gap = next > start ? (next - start) * 0.9 : Infinity;
-    const step = Math.min(gap, words.length * 350) / Math.max(1, words.length);
+    const gap = next > start ? (next - start) * 0.85 : Infinity;
+    const step = Math.min(gap, words.length * 700) / Math.max(1, words.length);
     return words.map((w, i) => ({ text: w, time: Math.round(start + i * step) }));
 }
 
