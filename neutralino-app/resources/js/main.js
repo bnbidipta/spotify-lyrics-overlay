@@ -263,6 +263,7 @@ function queueWindowBoundsSave() {
 // ~13px in a small window.) Text that wouldn't fit is shrunk per song by fitSongFontSize() instead.
 function updateResponsiveFontSize() {
     document.documentElement.style.setProperty('--font-size', `${currentConfig.font_size || 10}px`);
+    fitSongFontSize(); // the per-song size of one-line styles depends on this, so redo it now, not at the next song
 }
 
 function setupWindowBoundsListeners() {
@@ -716,6 +717,8 @@ if (familySelect) {
     familySelect.addEventListener('change', async (e) => {
         currentConfig.font_family = e.target.value;
         document.documentElement.style.setProperty('--font-family', `'${e.target.value}', sans-serif`);
+        fitSongFontSize();
+        document.fonts.ready.then(fitSongFontSize); // refit once the new font has loaded (widths change)
         await saveConfig();
     });
 }
@@ -738,6 +741,7 @@ document.querySelectorAll('input[name="line-scale"]').forEach((radio) => {
         if (!e.target.checked) return;
         currentConfig.line_scale = parseFloat(e.target.value);
         document.documentElement.style.setProperty('--active-scale', String(currentConfig.line_scale));
+        fitSongFontSize();
         await saveConfig();
     });
 });
