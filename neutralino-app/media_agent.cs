@@ -19,7 +19,10 @@ class MediaAgent {
     static GlobalSystemMediaTransportControlsSessionManager manager;
     static volatile bool beatOn = false;
     static volatile bool awakeWanted = false;
-    static volatile bool refreshWanted = false; // "refresh": resend full state incl. cover on the next tick
+    static volatile bool refreshWanted = false;
+    // Commands wake the loop at once; after one, poll fast for a moment so the new state shows immediately
+    static readonly AutoResetEvent Wake = new AutoResetEvent(false);
+    static DateTime fastUntil = DateTime.MinValue; // "refresh": resend full state incl. cover on the next tick
     // Players whose Windows media session Overtone follows (matched against SourceAppUserModelId). Widen here to support more.
     static readonly string[] AllowedApps = { "Spotify" };
     static readonly System.Collections.Concurrent.ConcurrentQueue<string> Commands = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -42,7 +45,7 @@ class MediaAgent {
         new Thread(() => {
             try {
                 string line;
-                while ((line = Console.ReadLine()) != null) Commands.Enqueue(line.Trim().TrimStart((char)0xFEFF)); // writers may prepend a UTF-8 BOM
+                while ((line = Console.ReadLine()) != null) { Commands.Enqueue(line.Trim().TrimStart((char)0xFEFF)); Wake.Set(); } // writers may prepend a UTF-8 BOM
             } catch { }
             Environment.Exit(0); // stdin closed: Overtone is gone
         }) { IsBackground = true }.Start();
@@ -130,7 +133,7 @@ class MediaAgent {
                 lastAwake = wantAwake;
             }
 
-            Thread.Sleep(250);
+            Wake.WaitOne(DateTime.UtcNow < fastUntil ? 40 : 250);
         }
     }
 
@@ -163,6 +166,7 @@ class MediaAgent {
         }
         bool ok = false;
         string app = null;
+        fastUntil = DateTime.UtcNow.AddSeconds(2);
         try {
             var s = PickSession();
             if (s != null) {

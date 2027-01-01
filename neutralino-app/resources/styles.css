@@ -1354,24 +1354,26 @@ html, body {
 #lyrics-text.single-line .lyric-line[data-time]:hover { background: none; }
 
 /* Minimal: just the current line, very large, fading in whole */
-#lyrics-text.style-minimal:not(.untimed) .lyric-line { font-size: calc(var(--font-size) * 2.2); line-height: 1.2; transform: none; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+#lyrics-text.style-minimal:not(.untimed) .lyric-line { font-size: var(--single-size, calc(var(--font-size) * 2.2)); line-height: 1.2; transform: none; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
 #lyrics-text.style-minimal:not(.untimed) .lyric-line.active { animation: lineFadeUp 0.45s ease-out; }
 @keyframes lineFadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 /* Kinetic: the current line builds word by word; each word springs in, the word being sung is
    bigger and in the album colour, sung words stay white, upcoming words are not there yet */
-#lyrics-text.style-kinetic:not(.untimed) .lyric-line { font-size: calc(var(--font-size) * 2); line-height: 1.25; transform: none; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line { font-size: var(--single-size, calc(var(--font-size) * 2)); line-height: 1.25; transform: none; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
 #lyrics-text.style-kinetic:not(.untimed) .lyric-line .word { display: inline-block; opacity: 0; transform: translateY(0.6em) scale(0.4) rotate(-6deg); filter: blur(4px);
     transition: transform 0.38s cubic-bezier(0.34, 1.7, 0.5, 1), opacity 0.2s, filter 0.25s, color 0.2s; }
 #lyrics-text.style-kinetic:not(.untimed) .lyric-line .word.active { opacity: 1; transform: none; filter: none; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
-#lyrics-text.style-kinetic:not(.untimed) .lyric-line .word.cur { color: rgb(var(--accent)); transform: scale(1.22); text-shadow: 0 0 18px rgba(var(--accent), 0.8), 0 2px 8px rgba(0, 0, 0, 0.8); }
+#lyrics-text.style-kinetic:not(.untimed) .lyric-line .word.cur { color: rgb(var(--accent)); transform: scale(1.12); text-shadow: 0 0 18px rgba(var(--accent), 0.8), 0 2px 8px rgba(0, 0, 0, 0.8); }
 
-/* Fisheye: three words stacked through a lens; the word being sung is magnified in the middle */
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line.active { display: flex; flex-direction: column; align-items: center; gap: 0.1em; transform: none; line-height: 1.1; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word { display: none; color: #fff; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.w-near { display: block; opacity: 0.45; transform: scale(0.95); filter: blur(0.6px); }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.cur { display: block; font-size: min(2.1em, 15vw); font-weight: 800; color: rgb(var(--accent)); text-shadow: 0 0 22px rgba(var(--accent), 0.7), 0 2px 8px rgba(0, 0, 0, 0.8); animation: lensIn 0.28s cubic-bezier(0.34, 1.5, 0.6, 1); }
-@keyframes lensIn { from { transform: scale(0.55); opacity: 0.3; } to { transform: none; opacity: 1; } }
+/* Fisheye: only the word being sung, magnified as if through a lens, sliding in from the right.
+   With "Scatter words" each word lands at a random spot in the window (--fx/--fy set per word). */
+#lyrics-text.style-fisheye:not(.untimed) { position: relative; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line.active { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; max-width: none; transform: none; padding: 0; font-size: var(--single-size, calc(var(--font-size) * 3)); line-height: 1.1; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word { display: none; }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.cur { display: block; white-space: nowrap; font-weight: 800; color: rgb(var(--accent)); text-shadow: 0 0 22px rgba(var(--accent), 0.7), 0 2px 8px rgba(0, 0, 0, 0.8); animation: lensIn 0.3s cubic-bezier(0.25, 1.4, 0.5, 1); }
+#lyrics-text.style-fisheye.scatter:not(.untimed) .lyric-line .word.cur { position: absolute; left: var(--fx, 50%); top: var(--fy, 50%); translate: -50% -50%; }
+@keyframes lensIn { from { transform: translateX(45%) scale(0.45); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
 
 /* Typewriter: the full list in a monospace face; the current line types out with a blinking caret */
 #lyrics-text.style-typewriter:not(.untimed) .lyric-line { font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace; text-align: left; transform: none; }

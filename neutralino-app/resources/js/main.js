@@ -666,6 +666,8 @@ function applySettings() {
     applyStrengths();
     const keepAwakeCheckbox = document.getElementById('keep-awake-optin');
     if (keepAwakeCheckbox) keepAwakeCheckbox.checked = !!currentConfig.keep_awake;
+    const scatterCheckbox = document.getElementById('fisheye-scatter-optin');
+    if (scatterCheckbox) scatterCheckbox.checked = !!currentConfig.fisheye_scatter;
 
     checkAutostartState();
 
@@ -878,6 +880,7 @@ function bindSetting(id, event, handler) {
 bindSetting('lyric-style-select', 'change', (e) => { currentConfig.lyric_style = e.target.value; applyLyricStyle(); lastActiveIndex = -1; });
 bindSetting('album-colors-optin', 'change', (e) => { currentConfig.album_colors = e.target.checked; updateAlbumAccent(currentAlbumArtUrl); });
 bindSetting('beat-glow-optin', 'change', (e) => { currentConfig.beat_glow = e.target.checked; applyBeatGlowSetting(); });
+bindSetting('fisheye-scatter-optin', 'change', (e) => { currentConfig.fisheye_scatter = e.target.checked; applyLyricStyle(); });
 bindSetting('keep-awake-optin', 'change', (e) => { currentConfig.keep_awake = e.target.checked; sendAgent(`awake ${e.target.checked ? 'on' : 'off'}`); });
 const connectAccountBtn = document.getElementById('connect-account-btn');
 if (connectAccountBtn) {
@@ -968,12 +971,26 @@ if (nextBtn) {
 const likeBtn = document.getElementById('like-btn');
 if (likeBtn) {
     likeBtn.addEventListener('click', async () => {
-        if (!currentSpotifyTrackId) return;
+        if (!accessToken) { showToast('Log in with Spotify (Settings) to like songs'); return; }
+        // The PC reading has no Spotify id: ask Spotify what's playing right now
+        if (!currentSpotifyTrackId) {
+            try {
+                const res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', { headers: { 'Authorization': `Bearer ${accessToken}` } });
+                if (res.status === 200) { const d = await res.json(); if (d && d.item && d.item.id) currentSpotifyTrackId = d.item.id; }
+            } catch (e) {}
+            if (!currentSpotifyTrackId) { showToast("Couldn't find this song on Spotify"); return; }
+        }
         const targetLike = !isCurrentTrackLiked;
+        isCurrentTrackLiked = targetLike; // optimistic: the heart fills instantly
+        updateLikeButtonUI();
         const success = await likeTrack(currentSpotifyTrackId, targetLike);
         if (success) {
-            isCurrentTrackLiked = targetLike;
+            currentLikedTrackId = currentSpotifyTrackId;
+            showToast(targetLike ? 'Added to Liked Songs' : 'Removed from Liked Songs');
+        } else {
+            isCurrentTrackLiked = !targetLike;
             updateLikeButtonUI();
+            showToast("Spotify didn't save that. Try logging in again from Settings.");
         }
     });
 }
@@ -1089,9 +1106,10 @@ async function spotifyControl(action, method = 'POST', body = null) {
     }
 }
 
+// Spotify replaced /me/tracks with the generic /me/library (URIs) in its February 2026 API change
 async function likeTrack(trackId, isLiked) {
     try {
-        const url = `https://api.spotify.com/v1/me/tracks?ids=${trackId}`;
+        const url = `https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(`spotify:track:${trackId}`)}`;
         const res = await fetch(url, {
             method: isLiked ? 'PUT' : 'DELETE',
             headers: { 'Authorization': `Bearer ${accessToken}` }
@@ -1109,7 +1127,7 @@ async function likeTrack(trackId, isLiked) {
 
 async function checkIsLiked(trackId) {
     try {
-        const url = `https://api.spotify.com/v1/me/tracks/contains?ids=${trackId}`;
+        const url = `https://api.spotify.com/v1/me/library/contains?uris=${encodeURIComponent(`spotify:track:${trackId}`)}`;
         const res = await fetch(url, {
             headers: { 'Authorization': `Bearer ${accessToken}` }
         });
@@ -1780,6 +1798,7 @@ async function applyPlayback(info) {
         parsedLyrics = result.lines;
         if (isTranslationActive) await translateLyrics(parsedLyrics);
         renderLyrics(parsedLyrics);
+        fitSongFontSize();
         updateUI(songInfo, null);
         const isError = result.lines.length === 0 || (result.lines.length === 1 && result.lines[0].text === "Lyrics not found for this track.");
         if (isError) {
@@ -1804,7 +1823,7 @@ async function resolveLikeTarget(info) {
             });
             if (res.status !== 200) return;
             const data = await res.json();
-            if (data && data.item && data.item.id && data.item.name === info.trackName) currentSpotifyTrackId = data.item.id;
+            if (data && data.item && data.item.id && data.item.name.toLowerCase().trim() === (info.trackName || '').toLowerCase().trim()) currentSpotifyTrackId = data.item.id;
         } catch (e) {}
     }
     if (currentSpotifyTrackId) checkTrackLikedStatus(currentSpotifyTrackId);
@@ -1999,7 +2018,11 @@ function applyLyricStyle() {
     if (!lyricsTextEl) return;
     [...lyricsTextEl.classList].filter(c => c.startsWith('style-')).forEach(c => lyricsTextEl.classList.remove(c));
     lyricsTextEl.classList.add(`style-${style}`); // keeps .untimed
-    lyricsTextEl.classList.toggle('single-line', ['minimal', 'kinetic', 'fisheye'].includes(style));
+    lyricsTextEl.classList.toggle('single-line', !!singleLineScale(style));
+    lyricsTextEl.classList.toggle('scatter', style === 'fisheye' && !!currentConfig.fisheye_scatter);
+    const scatterRow = document.getElementById('fisheye-scatter-row');
+    if (scatterRow) scatterRow.style.display = style === 'fisheye' ? '' : 'none';
+    fitSongFontSize();
 }
 
 // Glow strength and background intensity sliders (10-100%)
@@ -2295,16 +2318,43 @@ function startLyricsSyncLoop() {
     animationFrameId = requestAnimationFrame(update);
 }
 
-// Single-line styles (Minimal, Kinetic, Fisheye) show the line big; shrink a long one until it fits the window
-function fitSingleLine(el) {
-    el.style.transition = 'none'; // .lyric-line transitions "all": measure the final size, not a mid-animation one
-    el.style.fontSize = '';
-    if (!lyricsTextEl.classList.contains('single-line') || lyricsTextEl.classList.contains('untimed')) { el.style.transition = ''; return; }
-    const room = lyricsTextEl.clientHeight - 16;
-    let size = parseFloat(getComputedStyle(el).fontSize);
-    while (el.scrollHeight > room && size > 11) { size -= 1; el.style.fontSize = `${size}px`; }
-    void el.offsetHeight; // commit the size before transitions come back
-    el.style.transition = '';
+// Single-line styles show lyrics big. Pick ONE size per song (the largest at which the song's longest
+// lines fit the window) so the size never jumps between lines. Fisheye fits its longest single word.
+function singleLineScale(style) { return { minimal: 2.2, kinetic: 2, fisheye: 3 }[style] || 0; }
+function fitSongFontSize() {
+    lyricsTextEl.style.removeProperty('--single-size');
+    const style = currentConfig.lyric_style;
+    if (!singleLineScale(style) || lyricsTextEl.classList.contains('untimed') || !parsedLyrics.length) return;
+    const base = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--font-size')) || 13;
+    const words = style === 'fisheye';
+    const texts = words ? parsedLyrics.flatMap(l => (l.text || '').split(/\s+/)) : parsedLyrics.map(l => l.text || '');
+    const longest = [...new Set(texts)].filter(Boolean).sort((x, y) => y.length - x.length).slice(0, 6); // ponytail: char count as a width proxy
+    const probe = document.createElement('div');
+    probe.className = 'lyric-line';
+    probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;transition:none;animation:none;transform:none;font-weight:800;${words ? 'white-space:nowrap;width:max-content;' : `width:${lyricsTextEl.clientWidth * 0.9}px;max-width:none;`}`;
+    lyricsTextEl.appendChild(probe);
+    const roomH = lyricsTextEl.clientHeight - 16, roomW = lyricsTextEl.clientWidth * 0.9;
+    let size = Math.round(base * singleLineScale(style));
+    for (const t of longest) {
+        probe.textContent = t;
+        probe.style.fontSize = `${size}px`;
+        while (size > 11 && (probe.offsetHeight > roomH || (words && probe.offsetWidth > roomW))) { size--; probe.style.fontSize = `${size}px`; }
+    }
+    probe.remove();
+    lyricsTextEl.style.setProperty('--single-size', `${size}px`);
+}
+window.addEventListener('resize', () => { clearTimeout(fitSongFontSize.t); fitSongFontSize.t = setTimeout(fitSongFontSize, 150); });
+
+// Fisheye "Scatter words": drop each new word at a random spot that keeps it fully inside the window
+var lastScatterWord = null; // var: may be read before this line runs
+function scatterWord(span) {
+    if (!lyricsTextEl.classList.contains('scatter') || span === lastScatterWord) return;
+    lastScatterWord = span;
+    const W = lyricsTextEl.clientWidth, H = lyricsTextEl.clientHeight;
+    const w = span.offsetWidth, h = span.offsetHeight;
+    const rand = (lo, hi) => hi > lo ? lo + Math.random() * (hi - lo) : (lo + hi) / 2;
+    span.style.setProperty('--fx', `${rand(w / 2 + 8, W - w / 2 - 8)}px`);
+    span.style.setProperty('--fy', `${rand(h / 2 + 4, H - h / 2 - 4)}px`);
 }
 
 function centerLyricLine(el) {
@@ -2341,7 +2391,6 @@ function highlightActiveLyric(currentProgress) {
             const activeEl = document.getElementById(`line-${activeIndex}`);
             if (activeEl) {
                 activeEl.classList.add('active');
-                fitSingleLine(activeEl);
                 // Only auto-scroll if user hasn't manually scrolled in the last 3 seconds
                 if (Date.now() - lastUserScrollTime > 3000) {
                     // Scroll only the lyrics list. scrollIntoView would also scroll the overflow:hidden
@@ -2354,7 +2403,7 @@ function highlightActiveLyric(currentProgress) {
         
         const activeEl = document.getElementById(`line-${activeIndex}`);
         if (activeEl) {
-            // .active = already sung; .cur = being sung now; .w-near = its neighbours (Fisheye)
+            // .active = already sung; .cur = being sung now
             const wordSpans = activeEl.querySelectorAll('.word');
             let cur = -1;
             wordSpans.forEach((span, i) => {
@@ -2362,10 +2411,8 @@ function highlightActiveLyric(currentProgress) {
                 span.classList.toggle('active', sung);
                 if (sung) cur = i;
             });
-            wordSpans.forEach((span, i) => {
-                span.classList.toggle('cur', i === cur);
-                span.classList.toggle('w-near', cur >= 0 && Math.abs(i - cur) === 1);
-            });
+            wordSpans.forEach((span, i) => span.classList.toggle('cur', i === cur));
+            if (cur >= 0) scatterWord(wordSpans[cur]);
         }
     } else if (parsedLyrics.length > 0 && parsedLyrics[0].time > 0) {
         // Song is in instrumental intro before the first lyric line
