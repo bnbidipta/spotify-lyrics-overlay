@@ -5,10 +5,6 @@
 </p>
 
 <p align="center">
-  <a href="https://bnbidipta.github.io/spotify-lyrics-overlay/"><strong>Landing page »</strong></a>
-</p>
-
-<p align="center">
   <a href="https://github.com/bnbidipta/spotify-lyrics-overlay/releases"><img src="https://img.shields.io/github/v/release/bnbidipta/spotify-lyrics-overlay.svg" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Download-~1.5_MB-success.svg" alt="Download about 1.5 MB" />
   <a href="LICENSE.txt"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License MIT" /></a>
@@ -17,7 +13,7 @@
 **Overtone** floats synced lyrics for whatever you're playing on Spotify in a small, always-on-top window on your Windows desktop. It's built on **Neutralinojs** (the WebView2 already in Windows) plus a few small C# helpers, so the download is about 1.5 MB.
 
 <p align="center">
-  <img src="docs/preview.png" width="450" alt="Overtone overlay showing synced lyrics" />
+  <img src=".github/preview.png" width="450" alt="Overtone overlay showing synced lyrics" />
 </p>
 
 ## Features
@@ -106,7 +102,6 @@ CI (`.github/workflows/build.yml`) runs the same `build.ps1` on every push to `m
 │   ├── window_utils.cs       # click-through, autostart, displays
 │   ├── spotify_watcher.cs    # open/close with Spotify
 │   └── obs_server.cs         # OBS overlay server
-├── docs/                     # landing page (GitHub Pages)
 ├── build.ps1                 # build + package
 ├── build_and_push.ps1        # build + release
 └── installer.iss             # Inno Setup installer
