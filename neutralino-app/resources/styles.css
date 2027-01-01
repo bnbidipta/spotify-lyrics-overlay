@@ -1355,7 +1355,8 @@ html, body {
 
 /* Minimal: just the current line, very large, fading in whole */
 #lyrics-text.style-minimal:not(.untimed) .lyric-line { font-size: var(--single-size, calc(var(--font-size) * 2.2)); line-height: 1.2; transform: none; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
-#lyrics-text.style-minimal:not(.untimed) .lyric-line.active { animation: lineFadeUp 0.45s ease-out; }
+/* Big text is white with an album-coloured glow: album colour on an album-tinted background can blend in */
+#lyrics-text.style-minimal:not(.untimed) .lyric-line.active { animation: lineFadeUp 0.45s ease-out; color: #fff; text-shadow: 0 0 16px rgba(var(--accent), 0.9), 0 0 32px rgba(var(--accent), 0.5), 0 2px 8px rgba(0, 0, 0, 0.85); }
 @keyframes lineFadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 /* Kinetic: the current line builds word by word; each word springs in, the word being sung is
@@ -1371,7 +1372,7 @@ html, body {
 #lyrics-text.style-fisheye:not(.untimed) { position: relative; }
 #lyrics-text.style-fisheye:not(.untimed) .lyric-line.active { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; max-width: none; transform: none; padding: 0; font-size: var(--single-size, calc(var(--font-size) * 3)); line-height: 1.1; }
 #lyrics-text.style-fisheye:not(.untimed) .lyric-line .word { display: none; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.cur { display: block; white-space: nowrap; font-weight: 800; color: rgb(var(--accent)); text-shadow: 0 0 22px rgba(var(--accent), 0.7), 0 2px 8px rgba(0, 0, 0, 0.8); animation: lensIn 0.3s cubic-bezier(0.25, 1.4, 0.5, 1); }
+#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.cur { display: block; white-space: nowrap; font-weight: 800; color: #fff; text-shadow: 0 0 16px rgba(var(--accent), 0.95), 0 0 34px rgba(var(--accent), 0.6), 0 2px 8px rgba(0, 0, 0, 0.85); animation: lensIn 0.3s cubic-bezier(0.25, 1.4, 0.5, 1); }
 #lyrics-text.style-fisheye.scatter:not(.untimed) .lyric-line .word.cur { position: absolute; left: var(--fx, 50%); top: var(--fy, 50%); translate: -50% -50%; }
 @keyframes lensIn { from { transform: translateX(45%) scale(0.45); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
 
