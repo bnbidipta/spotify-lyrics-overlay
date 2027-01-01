@@ -1345,7 +1345,7 @@ html, body {
 /* Shared rules for every style:
    - the sung text uses --current-color / --current-glow, your font and weight 700;
    - its size is your font size x "Current line size" (Classic scales the active line by the same factor);
-   - Minimal, Kinetic, Fisheye and Typewriter show only the current line (.single-line). --single-size, set
+   - Minimal, Kinetic, Spotlight and Typewriter show only the current line (.single-line). --single-size, set
      per song by fitSongFontSize(), only ever shrinks that size so the song's longest line fits the window. */
 #lyrics-text.single-line:not(.untimed) { justify-content: center; mask-image: none; -webkit-mask-image: none; padding: 8px 0; }
 #lyrics-text.single-line:not(.untimed) .lyric-line { display: none; font-size: var(--single-size, calc(var(--font-size) * var(--active-scale))); line-height: 1.3; transform: none; }
@@ -1364,14 +1364,17 @@ html, body {
 #lyrics-text.style-kinetic:not(.untimed) .lyric-line .word.active { opacity: 0.75; transform: none; filter: none; color: var(--current-color); text-shadow: none; }
 #lyrics-text.style-kinetic:not(.untimed) .lyric-line .word.cur { opacity: 1; transform: scale(1.12); text-shadow: var(--current-glow); }
 
-/* Fisheye: only the word being sung, magnified through a lens as it slides in from the right.
-   "Scatter words" drops each word at a random spot inside the window (--fx/--fy set per word). */
-#lyrics-text.style-fisheye:not(.untimed) { position: relative; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line.active { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; max-width: none; padding: 0; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word { display: none; }
-#lyrics-text.style-fisheye:not(.untimed) .lyric-line .word.cur { display: block; white-space: nowrap; animation: lensIn 0.3s cubic-bezier(0.25, 1.4, 0.5, 1); }
-#lyrics-text.style-fisheye.scatter:not(.untimed) .lyric-line .word.cur { position: absolute; left: var(--fx, 50%); top: var(--fy, 50%); translate: -50% -50%; }
-@keyframes lensIn { from { transform: translateX(45%) scale(0.45); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
+/* Kinetic "Scatter words": each word of the line sits at its own random spot (--fx/--fy, set per line) */
+#lyrics-text.style-kinetic.scatter:not(.untimed) { position: relative; }
+#lyrics-text.style-kinetic.scatter:not(.untimed) .lyric-line.active { position: absolute; inset: 0; max-width: none; padding: 0; }
+#lyrics-text.style-kinetic.scatter:not(.untimed) .lyric-line .word { position: absolute; left: var(--fx, 50%); top: var(--fy, 50%); translate: -50% -50%; white-space: nowrap; }
+
+/* Spotlight: only the word being sung, magnified, sliding in from the right */
+#lyrics-text.style-spotlight:not(.untimed) { position: relative; }
+#lyrics-text.style-spotlight:not(.untimed) .lyric-line.active { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; max-width: none; padding: 0; }
+#lyrics-text.style-spotlight:not(.untimed) .lyric-line .word { display: none; }
+#lyrics-text.style-spotlight:not(.untimed) .lyric-line .word.cur { display: block; white-space: nowrap; animation: spotIn 0.3s cubic-bezier(0.25, 1.4, 0.5, 1); }
+@keyframes spotIn { from { transform: translateX(45%) scale(0.45); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
 
 /* Typewriter: the current line types out letter by letter behind a blinking caret */
 #lyrics-text.style-typewriter:not(.untimed) .lyric-line.active .word { opacity: 1; transition: none; }

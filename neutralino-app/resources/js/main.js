@@ -229,6 +229,13 @@ async function loadConfig() {
                 currentConfig.album_colors = true;
                 currentConfig.settings_rev = 3;
             }
+            if (currentConfig.settings_rev < 4) {
+                // Fisheye was renamed Spotlight; its "Scatter words" option moved to Kinetic (on)
+                if (currentConfig.lyric_style === 'fisheye') currentConfig.lyric_style = 'spotlight';
+                delete currentConfig.fisheye_scatter;
+                currentConfig.kinetic_scatter = true;
+                currentConfig.settings_rev = 4;
+            }
             isAlwaysOnTop = currentConfig.always_on_top;
         }
     } catch (e) {}
@@ -658,8 +665,8 @@ function applySettings() {
     applyStrengths();
     const keepAwakeCheckbox = document.getElementById('keep-awake-optin');
     if (keepAwakeCheckbox) keepAwakeCheckbox.checked = !!currentConfig.keep_awake;
-    const scatterCheckbox = document.getElementById('fisheye-scatter-optin');
-    if (scatterCheckbox) scatterCheckbox.checked = !!currentConfig.fisheye_scatter;
+    const scatterCheckbox = document.getElementById('kinetic-scatter-optin');
+    if (scatterCheckbox) scatterCheckbox.checked = !!currentConfig.kinetic_scatter;
 
     checkAutostartState();
 
@@ -875,7 +882,7 @@ function bindSetting(id, event, handler) {
 bindSetting('lyric-style-select', 'change', (e) => { currentConfig.lyric_style = e.target.value; applyLyricStyle(); lastActiveIndex = -1; });
 bindSetting('album-colors-optin', 'change', (e) => { currentConfig.album_colors = e.target.checked; updateAlbumAccent(currentAlbumArtUrl); });
 bindSetting('beat-glow-optin', 'change', (e) => { currentConfig.beat_glow = e.target.checked; applyBeatGlowSetting(); });
-bindSetting('fisheye-scatter-optin', 'change', (e) => { currentConfig.fisheye_scatter = e.target.checked; applyLyricStyle(); });
+bindSetting('kinetic-scatter-optin', 'change', (e) => { currentConfig.kinetic_scatter = e.target.checked; applyLyricStyle(); });
 bindSetting('keep-awake-optin', 'change', (e) => { currentConfig.keep_awake = e.target.checked; sendAgent(`awake ${e.target.checked ? 'on' : 'off'}`); });
 const connectAccountBtn = document.getElementById('connect-account-btn');
 if (connectAccountBtn) {
@@ -2015,9 +2022,9 @@ function applyLyricStyle() {
     [...lyricsTextEl.classList].filter(c => c.startsWith('style-')).forEach(c => lyricsTextEl.classList.remove(c));
     lyricsTextEl.classList.add(`style-${style}`); // keeps .untimed
     lyricsTextEl.classList.toggle('single-line', isSingleLineStyle(style));
-    lyricsTextEl.classList.toggle('scatter', style === 'fisheye' && !!currentConfig.fisheye_scatter);
-    const scatterRow = document.getElementById('fisheye-scatter-row');
-    if (scatterRow) scatterRow.style.display = style === 'fisheye' ? '' : 'none';
+    lyricsTextEl.classList.toggle('scatter', style === 'kinetic' && !!currentConfig.kinetic_scatter);
+    const scatterRow = document.getElementById('kinetic-scatter-row');
+    if (scatterRow) scatterRow.style.display = style === 'kinetic' ? '' : 'none';
     fitSongFontSize();
 }
 
@@ -2334,8 +2341,8 @@ function startLyricsSyncLoop() {
 }
 
 // Single-line styles start at the same size as Classic's current line and keep ONE size per song: shrunk
-// only if the song's longest line (Fisheye: longest word) wouldn't fit the window, so it never jumps.
-function isSingleLineStyle(style) { return ['minimal', 'kinetic', 'fisheye', 'typewriter'].includes(style); }
+// only if the song's longest line (Spotlight and scattered Kinetic: longest word) wouldn't fit, so it never jumps.
+function isSingleLineStyle(style) { return ['minimal', 'kinetic', 'spotlight', 'typewriter'].includes(style); }
 function fitSongFontSize() {
     lyricsTextEl.style.removeProperty('--single-size');
     const style = currentConfig.lyric_style;
@@ -2343,7 +2350,8 @@ function fitSongFontSize() {
     // Same starting size as Classic's current line: font size x "Current line size"
     const rootStyle = getComputedStyle(document.documentElement);
     const base = (parseFloat(rootStyle.getPropertyValue('--font-size')) || 13) * (parseFloat(rootStyle.getPropertyValue('--active-scale')) || 1);
-    const words = style === 'fisheye';
+    // Spotlight and scattered Kinetic show words on their own, so fit the longest word instead of the longest line
+    const words = style === 'spotlight' || lyricsTextEl.classList.contains('scatter');
     const texts = words ? parsedLyrics.flatMap(l => (l.text || '').split(/\s+/)) : parsedLyrics.map(l => l.text || '');
     const longest = [...new Set(texts)].filter(Boolean).sort((x, y) => y.length - x.length).slice(0, 6); // ponytail: char count as a width proxy
     const probe = document.createElement('div');
@@ -2359,19 +2367,33 @@ function fitSongFontSize() {
     }
     probe.remove();
     lyricsTextEl.style.setProperty('--single-size', `${size}px`);
+    lastScatterLine = null; // sizes changed: lay the current line out again
 }
 window.addEventListener('resize', () => { clearTimeout(fitSongFontSize.t); fitSongFontSize.t = setTimeout(fitSongFontSize, 150); });
 
-// Fisheye "Scatter words": drop each new word at a random spot that keeps it fully inside the window
-var lastScatterWord = null; // var: may be read before this line runs
-function scatterWord(span) {
-    if (!lyricsTextEl.classList.contains('scatter') || span === lastScatterWord) return;
-    lastScatterWord = span;
-    const W = lyricsTextEl.clientWidth, H = lyricsTextEl.clientHeight;
-    const w = span.offsetWidth, h = span.offsetHeight;
+// Kinetic "Scatter words": when a line starts, give each of its words a random spot inside the window that
+// doesn't overlap the words already placed (best of 40 tries), so the words don't jump while the line plays.
+var lastScatterLine = null; // var: may be read before this line runs
+function scatterLine(lineEl) {
+    if (!lyricsTextEl.classList.contains('scatter') || lineEl === lastScatterLine) return;
+    lastScatterLine = lineEl;
+    const W = lyricsTextEl.clientWidth, H = lyricsTextEl.clientHeight, gap = 6;
     const rand = (lo, hi) => hi > lo ? lo + Math.random() * (hi - lo) : (lo + hi) / 2;
-    span.style.setProperty('--fx', `${rand(w / 2 + 8, W - w / 2 - 8)}px`);
-    span.style.setProperty('--fy', `${rand(h / 2 + 4, H - h / 2 - 4)}px`);
+    const placed = [];
+    const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l) + gap) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t) + gap);
+    lineEl.querySelectorAll('.word').forEach(span => {
+        const w = span.offsetWidth, h = span.offsetHeight;
+        let best = null, bestCost = Infinity;
+        for (let i = 0; i < 40 && bestCost > 0; i++) {
+            const x = rand(w / 2 + 8, W - w / 2 - 8), y = rand(h / 2 + 4, H - h / 2 - 4);
+            const box = { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2, x, y };
+            const cost = placed.reduce((sum, p) => sum + overlap(box, p), 0);
+            if (cost < bestCost) { best = box; bestCost = cost; }
+        }
+        placed.push(best);
+        span.style.setProperty('--fx', `${best.x}px`);
+        span.style.setProperty('--fy', `${best.y}px`);
+    });
 }
 
 function centerLyricLine(el) {
@@ -2429,7 +2451,7 @@ function highlightActiveLyric(currentProgress) {
                 if (sung) cur = i;
             });
             wordSpans.forEach((span, i) => span.classList.toggle('cur', i === cur));
-            if (cur >= 0) scatterWord(wordSpans[cur]);
+            scatterLine(activeEl);
             // Typewriter: reveal letters by time; the caret follows the last typed letter
             if (currentConfig.lyric_style === 'typewriter') {
                 let last = null;

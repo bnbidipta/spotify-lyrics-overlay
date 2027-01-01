@@ -23,8 +23,8 @@
 - Five lyric styles:
   - **Classic:** a scrolling list.
   - **Minimal:** one big line.
-  - **Kinetic:** words spring in one by one.
-  - **Fisheye:** only the word being sung, magnified. Optionally each word lands at a random spot.
+  - **Kinetic:** words spring in one by one. Optionally (on by default) each word lands at its own random spot.
+  - **Spotlight:** only the word being sung, magnified.
   - **Typewriter:** the current line types out letter by letter.
 - Lyrics are fetched from four sources, in an order you choose: Lrclib, NetEase, Lyrics.ovh and Musixmatch (Musixmatch is off by default). If nothing is found, you can search by hand or paste your own `.lrc` file.
 - English translation of lyrics. Hindi lyrics also get a Roman-letter version.
