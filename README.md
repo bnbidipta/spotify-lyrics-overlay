@@ -13,7 +13,7 @@
 **Overtone** floats synced lyrics for whatever you're playing on Spotify in a small, always-on-top window on your Windows desktop. It's built on **Neutralinojs** (the WebView2 already in Windows) plus a few small C# helpers, so the download is about 1.5 MB.
 
 <p align="center">
-  <img src=".github/preview.png" width="450" alt="Overtone overlay showing synced lyrics" />
+  <img src=".github/preview.png" width="560" alt="Overtone overlay showing synced lyrics for a sample song, with the current word highlighted" />
 </p>
 
 ## Features
